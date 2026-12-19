@@ -1,0 +1,10 @@
+{
+  "hash": "053b414cfc4004bd846e215c9328ad9fa51434582f7c8e0f875bdde819af78da",
+  "ledger": 6330666,
+  "verified": true,
+  "asset": "XLM",
+  "amount": "0.06",
+  "network": "testnet",
+  "vault": "CCLV4H7WTLJQ7ATLHBBQV2WW3OINF3FOY5XZ7VPHZO7NH3D2ZS4GFSF6",
+  "signer": "Ephemeral Node SDK key; not a browser wallet"
+}

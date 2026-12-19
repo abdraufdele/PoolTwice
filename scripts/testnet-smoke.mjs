@@ -1,0 +1,14 @@
+import {Keypair} from "@stellar/stellar-sdk";
+import {prepareDeposit,checkedEnvelope,submitAndVerify,VAULT} from "../lib/testnet.ts";
+const key=Keypair.random(), account=key.publicKey();
+const funding=await fetch("https://friendbot.stellar.org/?addr="+account,{signal:AbortSignal.timeout(25000)});
+if(!funding.ok)throw Error("Friendbot funding failed: "+funding.status);
+await funding.arrayBuffer();
+const amount=600000n;
+const tx=await prepareDeposit(account,amount);
+const unsigned=tx.toXDR();
+tx.sign(key);
+const prepared=await import("@stellar/stellar-sdk").then(({TransactionBuilder,Networks})=>TransactionBuilder.fromXDR(unsigned,Networks.TESTNET));
+const receipt=await submitAndVerify(checkedEnvelope(prepared,tx.toXDR()),account,amount,hash=>console.error("Submitted "+hash));
+console.log(JSON.stringify({...receipt,asset:"XLM",amount:"0.06",network:"testnet",vault:VAULT,signer:"Ephemeral Node SDK key; not a browser wallet"},null,2));
+if(!receipt.verified)process.exitCode=1;
