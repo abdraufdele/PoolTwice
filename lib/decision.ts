@@ -4,6 +4,8 @@ export type Scenario = "shared" | "distinct" | "unknown";
 export const SAVINGS = 1000n * UNIT;
 export const CASH = 1000n * UNIT;
 export const TOTAL = SAVINGS + CASH;
+const capBudget = (cap: bigint) => cap * TOTAL / BPS;
+const ceil = (n: bigint, d: bigint) => (n + d - 1n) / d;
 
 export function units(value: string): bigint | null {
   const m = /^(\d{1,9})(?:\.(\d{1,7}))?$/.exec(value.trim());
@@ -18,7 +20,7 @@ export function evaluate(scenario: Scenario, amount: bigint, cap: bigint, autoIn
     return {status:"invalid" as const};
   }
   if (scenario === "unknown") return {status:"unknown" as const};
-  const allowedUnits = cap * TOTAL / BPS;
+  const allowedUnits = capBudget(cap);
   // In the idle fixture, the target starts with 1,000 fully invested USDC.
   // With no new investment, new shares get amount / (1,000 + amount) of that pool position.
   const room = allowedUnits - SAVINGS;
@@ -34,4 +36,43 @@ export function evaluate(scenario: Scenario, amount: bigint, cap: bigint, autoIn
 export function percent(n: bigint) {
   const x = n * BPS / TOTAL;
   return (x / 100n).toString() + "." + (x % 100n).toString().padStart(2, "0");
+}
+
+type Funds = {supply: bigint; total: bigint; idle: bigint; invested: bigint};
+
+// The sample owns a 1,000 USDC budget in Beans, cash and no existing Meru shares.
+// Any fraction too small to buy one Beans share unit stays in the sample budget.
+export function evaluateHoldings(beans: Funds, meru: Funds, amount: bigint, minted: bigint,
+  supplied: bigint, shared: boolean, cap: bigint) {
+  const invalid = [beans, meru].some(f =>
+    ![f.total, f.supply, f.invested, f.idle].every(n => typeof n === "bigint") ||
+    f.supply <= 0n || f.invested <= 0n || f.idle < 0n || f.total !== f.idle + f.invested);
+  if (invalid || beans.total < SAVINGS || typeof cap !== "bigint" || cap < 0n || cap > BPS ||
+      typeof amount !== "bigint" || amount <= 0n || amount > CASH ||
+      typeof supplied !== "bigint" || supplied < 0n || supplied > amount ||
+      typeof minted !== "bigint" || minted <= 0n || minted !== amount * meru.supply / meru.total) {
+    return {status: "unknown" as const, reason: "Inconsistent vault funds, shares or sample inputs."};
+  }
+  const beansShares = SAVINGS * beans.supply / beans.total;
+  if (!beansShares) return {status: "unknown" as const, reason: "Can’t represent the sample Beans position."};
+  const post = {
+    supply: meru.supply + minted, total: meru.total + amount,
+    idle: meru.idle + amount - supplied, invested: meru.invested + supplied,
+  };
+  // Cash moves into shares once. Even with no new supply, the minted shares
+  // participate in the vault's existing invested funds. Combine before rounding.
+  const source = beansShares * beans.invested;
+  const target = minted * post.invested;
+  const before = ceil(source, beans.supply);
+  const destination = ceil(target, post.supply);
+  const after = shared
+    ? ceil(source * post.supply + target * beans.supply, beans.supply * post.supply)
+    : before;
+  const budget = capBudget(cap);
+  const over = after > budget || (!shared && destination > budget);
+  // Budget every candidate unit as exposed. Never scale a simulated route.
+  const room = budget - (shared ? before : 0n);
+  const candidate = over && before <= budget && room > 0n && room < amount ? room : null;
+  return {status: over ? "over" as const : "pass" as const, shared, amount, cap, before, after,
+    destination, beansShares, post, candidate, remainingCash: CASH - amount};
 }

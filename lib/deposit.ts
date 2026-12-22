@@ -38,11 +38,16 @@ type DepositReader = Reader & Pick<rpc.Server, "getHealth">;
 const address = (id: string) => new Address(id).toScVal();
 const symbol = xdr.ScVal.scvSymbol;
 
-function checkAllocation(retval: xdr.ScVal, amount: bigint, before: ReturnType<typeof managedFunds>) {
+function checkAllocation(retval: xdr.ScVal, intent: Intent, before: ReturnType<typeof managedFunds>) {
+  const {amount, invest} = intent;
   requireData(retval.type === "scvVec" && retval.vec?.length === 3, "Unsupported deposit response.");
   const [deposited, minted, allocations] = retval.vec;
   requireData(integer(only(deposited)) === amount, "Meru returned a different USDC amount.");
   const shares = integer(minted);
+  if (!invest) {
+    requireData(allocations.type === "scvVoid", "Unexpected strategy allocation for an idle deposit.");
+    return shares;
+  }
   const asset = struct(only(allocations));
   requireData(contract(field(asset, "asset")) === usdcId, "Deposit asset disagrees with USDC.");
   const rows = field(asset, "strategy_allocations");
@@ -89,7 +94,8 @@ function invocation(op: xdr.Operation) {
   return fn.invokeContract;
 }
 
-function inspectDeposit(sim: rpc.Api.SimulateTransactionResponse, amount: bigint, call: xdr.InvokeContractArgs) {
+function inspectDeposit(sim: rpc.Api.SimulateTransactionResponse, intent: Intent, call: xdr.InvokeContractArgs) {
+  const {amount, invest} = intent;
   requireData(rpc.Api.isSimulationSuccess(sim) && sim.transactionData && !rpc.Api.isSimulationError(sim) &&
     !("restorePreamble" in sim) && sim.result, "Meru simulation failed or requires restoration.");
   const {auth, retval} = sim.result;
@@ -111,13 +117,14 @@ function inspectDeposit(sim: rpc.Api.SimulateTransactionResponse, amount: bigint
   const {asset, strategy} = before.route;
   requireData(asset === usdcId && !Object.values(vaults).includes(strategy) && strategy !== asset);
   const supply = integer(field(deposit, "total_supply_before"));
-  const shares = checkAllocation(retval, amount, before);
+  const shares = checkAllocation(retval, intent, before);
   requireData(shares > 0n && shares === amount * supply / before.total &&
     integer(field(deposit, "df_tokens_minted")) === shares &&
     integer(events.take(vault, symbol("mint"), address(vault), address(demoAccount))) === shares,
     "Minted shares disagree with the vault totals or events.");
   events.transfer(demoAccount, vault, amount);
-  events.transfer(vault, strategy, amount);
+  if (invest) events.transfer(vault, strategy, amount);
+  else requireData(!events.remaining.length, "Unexpected events for an idle deposit.");
   return {before, supply, shares, events};
 }
 
@@ -134,16 +141,16 @@ function checkPool(events: ReturnType<typeof contractEvents>, strategy: string, 
   return supplied;
 }
 
-function intentFor(amount: bigint) {
+export function intentFor(amount: bigint, invest: boolean) {
   return {network: Networks.PUBLIC, asset: usdcId, vault, source: demoAccount, depositor: demoAccount,
-    amount, minimum: amount, invest: true} as const;
+    amount, minimum: amount, invest} as const;
 }
 type Intent = ReturnType<typeof intentFor>;
 export type DepositEvidence = {intent: Intent; checkedAt: number} & (
   | {status: "Unknown"; reason: string}
   | {status: "Simulated"; expiresAt: number; ledger: number; configLedger: number; accountLedger: number;
     strategy: string; pool: string; shares: bigint; supplied: bigint; supplyBefore: bigint;
-    totalBefore: bigint; idleBefore: bigint}
+    referenceLedger: number; totalBefore: bigint; idleBefore: bigint; investedBefore: bigint}
 );
 
 export function expireDeposit(result: DepositEvidence, now = Date.now()): DepositEvidence {
@@ -152,8 +159,8 @@ export function expireDeposit(result: DepositEvidence, now = Date.now()): Deposi
     reason: "Evidence expired. Simulate again."};
 }
 
-export async function simulateDeposit(amount: bigint, reader: DepositReader = mainnetReader()): Promise<DepositEvidence> {
-  const intent = intentFor(amount);
+export async function simulateDeposit(amount: bigint, reader: DepositReader = mainnetReader(), invest = true): Promise<DepositEvidence> {
+  const intent = intentFor(amount, invest);
   try {
     requireData(typeof amount === "bigint" && amount > 0n && amount <= 9223372036854775807n,
       "Enter a positive USDC amount in token units.");
@@ -174,7 +181,7 @@ export async function simulateDeposit(amount: bigint, reader: DepositReader = ma
       .addOperation(op).setTimeout(60).build();
     const sim = await reader.simulateTransaction(tx);
     const ledger = sim.latestLedger;
-    const {before, supply, shares, events} = inspectDeposit(sim, amount, invocation(op));
+    const {before, supply, shares, events} = inspectDeposit(sim, intent, invocation(op));
     const {strategy} = before.route;
     const config = await instances(reader, [vault, strategy], ledger);
     requireData([account.ledger, head.latestLedger, ledger, config.ledger].every(n => Number.isSafeInteger(n) && n > 0) &&
@@ -183,9 +190,10 @@ export async function simulateDeposit(amount: bigint, reader: DepositReader = ma
     checkVault(config.storage(vault), before.route, before.paused);
     const pool = strategyPool(config.storage(strategy), usdcId);
     requireData(!before.amounts.has(pool));
-    const supplied = checkPool(events, strategy, pool, amount);
+    const supplied = invest ? checkPool(events, strategy, pool, amount) : 0n;
     return expireDeposit({status: "Simulated", intent, checkedAt: Date.now(), expiresAt: closedAt + freshnessMs,
       ledger, accountLedger: account.ledger, configLedger: config.ledger, strategy, pool, shares, supplied,
+      referenceLedger: head.latestLedger, investedBefore: before.amounts.get(strategy)!,
       supplyBefore: supply, totalBefore: before.total, idleBefore: before.idle});
   } catch (error) {
     return {status: "Unknown", intent, checkedAt: Date.now(),

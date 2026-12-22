@@ -6,7 +6,7 @@ export const vaults = {
 };
 const ids = Object.values(vaults);
 export const freshnessMs = 60_000;
-export type Reader = Pick<rpc.Server, "getNetwork" | "getLatestLedger" | "getLedgerEntries" | "simulateTransaction">;
+export type Reader = Pick<rpc.Server, "getNetwork" | "getLedgerEntries" | "simulateTransaction">;
 export const mainnetReader = () => new rpc.Server("https://mainnet.sorobanrpc.com", {timeout: 15_000});
 type Route = {vault: string; strategy: string; asset: string; ledger: number; pool?: string};
 export type Evidence = {
@@ -59,7 +59,7 @@ async function allocation(reader: Reader, vault: string) {
     .addOperation(new Contract(vault).call("fetch_total_managed_funds")).setTimeout(30).build();
   const sim = await reader.simulateTransaction(tx);
   requireData(rpc.Api.isSimulationSuccess(sim) && !rpc.Api.isSimulationError(sim) &&
-    !rpc.Api.isSimulationRestore(sim) && sim.result, "Couldn’t read vault allocations.");
+    !("restorePreamble" in sim) && sim.transactionData && sim.result, "Couldn’t read vault allocations.");
   const ledger = sim.latestLedger;
   requireData(Number.isSafeInteger(ledger) && ledger > 0);
   return managedFunds(sim.result.retval, vault, ledger);
@@ -151,6 +151,26 @@ export function strategyPool(storage: xdr.ScMapEntry[], asset: string) {
   return pool;
 }
 
+// Paired with the deposit on the same RPC. Its network, time and ledger range
+// are checked together with these reads before calculating exposure.
+export async function readBeans(reader: Reader) {
+  const vault = vaults.Beans;
+  const {route, total, idle, amounts, paused} = await allocation(reader, vault);
+  const {ledger, strategy, asset} = route;
+  requireData(!ids.includes(strategy) && strategy !== asset, "Unsupported Beans configuration.");
+  // TotalSupply lives in the vault instance. instances() rejects an instance
+  // modified after the allocation ledger, including intervening share changes.
+  const config = await instances(reader, [vault, strategy], ledger);
+  const storage = config.storage(vault);
+  checkVault(storage, route, paused);
+  const supply = integer(field(storage, "TotalSupply"));
+  requireData(supply > 0n, "Missing Beans shares.");
+  const pool = strategyPool(config.storage(strategy), asset);
+  requireData(!amounts.has(pool));
+  return {...route, network: Networks.PUBLIC, pool, configLedger: config.ledger,
+    total, idle, invested: amounts.get(strategy)!, supply};
+}
+
 function ledgerTime(head: rpc.Api.GetLatestLedgerResponse) {
   const closedAt = Number(head.closeTime) * 1000;
   requireData(Number.isSafeInteger(head.sequence) && head.sequence > 0 &&
@@ -167,7 +187,7 @@ export function expireEvidence(result: Evidence, now = Date.now()): Evidence {
 }
 
 export async function refreshMainnetEvidence(
-  reader: Reader = mainnetReader(),
+  reader: Reader & Pick<rpc.Server, "getLatestLedger"> = mainnetReader(),
 ): Promise<Evidence> {
   const evidence: Evidence = {status: "Unknown", checkedAt: Date.now(), routes: []};
   try {

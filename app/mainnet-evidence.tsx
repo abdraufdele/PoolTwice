@@ -1,7 +1,8 @@
 import {useEffect, useState} from "react";
 import {expireEvidence, refreshMainnetEvidence, vaults, type Evidence} from "../lib/mainnet";
-import {demoAccount, expireDeposit, simulateDeposit, usdcId, type DepositEvidence} from "../lib/deposit";
-import {format} from "../lib/decision";
+import {demoAccount, expireDeposit, usdcId} from "../lib/deposit";
+import {format, percent, UNIT} from "../lib/decision";
+import {evaluatePortfolio, simulatePortfolio, type PortfolioEvidence} from "../lib/portfolio";
 
 const recordedPool = "CAJJZSGMMM3PD7N33TAPHGBUGTB43OC73HVIK2L2G6BNGGGYOSSYBXBD";
 
@@ -11,14 +12,50 @@ function Explorer({id, label}: {id: string; label: string}) {
     target="_blank" rel="noopener noreferrer">{label} {id.slice(0, 6)}…{id.slice(-5)}</a>;
 }
 
-export function DepositSimulation({amount, supported}: {amount: bigint | null; supported: boolean}) {
-  const [result, setResult] = useState<DepositEvidence | null>(null);
+function Exposure({evidence, amount, invest, cap}: {
+  evidence: PortfolioEvidence; amount: bigint; invest: boolean; cap: bigint;
+}) {
+  const result = evaluatePortfolio(evidence, amount, invest, cap);
+  if (result.status === "unknown") return <p><span className="status unknown">Can’t verify</span> {result.reason}</p>;
+  const beans = evidence.beans!;
+  const {shared, before, after, destination, post, candidate} = result;
+  return <>
+    <p><span className={"status " + result.status}>{result.status === "pass" ? "Within cap" : "Over cap"}</span>
+      {" "}· {format(amount)} USDC deposit · {format(cap * UNIT / 100n)}% cap</p>
+    <p>{shared ? "Beans + Meru share" : "Beans keeps its exposure to"} <Explorer id={beans.pool} label="Pool"/></p>
+    <p className="eyebrow">BEFORE → AFTER</p>
+    <div className="metric">{percent(before)}% <span>→</span> {percent(after)}%</div>
+    <p>{format(before)} → {format(after)} USDC of the illustrative 2,000 USDC.</p>
+    {!shared && <p>Separate Meru pool · 0% → {percent(destination)}% ({format(destination)} USDC)</p>}
+    {result.status === "over" && (candidate !== null
+      ? <p className="note"><strong>Smaller candidate · {format(candidate)} USDC</strong><br/>
+        Unverified until simulated again. This estimate counts every additional unit toward the cap.</p>
+      : <p className="note">{!shared ? "The existing Beans pool is already over the cap. Reducing this separate deposit won’t change it."
+        : "There’s no remaining room under this cap."}</p>)}
+    <details>
+      <summary>How the sample exposure was calculated</summary>
+      <p><Explorer id={beans.vault} label="Beans"/> → <Explorer id={beans.strategy} label="Strategy"/> → <Explorer id={beans.pool} label="Pool"/></p>
+      <p>Beans · {result.beansShares.toString()} illustrative share units out of {beans.supply.toString()}.
+        Managed funds {format(beans.total)} USDC, including {format(beans.idle)} idle.</p>
+      <p>Meru after simulation · {post.supply.toString()} total share units. Managed funds {format(post.total)} USDC,
+        including {format(post.idle)} idle. The sample’s new shares account for {format(destination)} USDC of pool exposure.</p>
+      <p>Sample cash remaining · {format(result.remainingCash)} USDC. Each vault contributes its invested funds
+        multiplied by the sample’s share of its supply. We round combined exposure up to a token unit
+        and check the cap before formatting percentages.</p>
+      <p className="muted">Separate Beans reads · Funds ledger {beans.ledger.toLocaleString("en-US")} · Supply and settings ledger {beans.configLedger.toLocaleString("en-US")}</p>
+    </details>
+  </>;
+}
+
+export function DepositSimulation({amount, invest, cap}: {amount: bigint | null; invest: boolean; cap: bigint}) {
+  const [evidence, setEvidence] = useState<PortfolioEvidence | null>(null);
   const [loading, setLoading] = useState(false);
-  const valid = supported && amount !== null && amount > 0n;
+  const result = evidence?.deposit;
+  const valid = amount !== null && amount > 0n;
 
   useEffect(() => {
     if (result?.status !== "Simulated") return;
-    const expire = () => setResult(current => current && expireDeposit(current));
+    const expire = () => setEvidence(current => current && {...current, deposit: expireDeposit(current.deposit)});
     const timer = window.setTimeout(expire, Math.max(0, result.expiresAt - Date.now()));
     document.addEventListener("visibilitychange", expire);
     return () => {
@@ -30,34 +67,34 @@ export function DepositSimulation({amount, supported}: {amount: bigint | null; s
   async function simulate() {
     if (!valid) return;
     setLoading(true);
-    setResult(null);
+    setEvidence(null);
     try {
-      setResult(await simulateDeposit(amount));
+      setEvidence(await simulatePortfolio(amount, invest));
     } finally {
       setLoading(false);
     }
   }
 
-  return <section className="card evidence" aria-label="Live deposit simulation">
+  return <section className="card outcome" aria-label="Live deposit simulation">
     <p className="eyebrow">STELLAR MAINNET · UNSIGNED SIMULATION</p>
-    <h2>Check the exact deposit route</h2>
-    <p className="muted">Uses a <Explorer id={demoAccount} label="public demo account"/> as depositor.
-      Nothing is signed or submitted. The cap calculation above stays illustrative.</p>
+    <h2>Check pool exposure</h2>
+    <p className="muted">Live vault data with illustrative balances. Uses a <Explorer id={demoAccount} label="public demo account"/> for simulation only.
+      Nothing is signed or submitted.</p>
     {valid ? <>
-      <p><Explorer id={vaults.Meru} label="Meru"/> · <Explorer id={usdcId} label="USDC"/> · Minimum {format(amount)} USDC · Auto-invest on</p>
+      <p><Explorer id={vaults.Meru} label="Meru"/> · <Explorer id={usdcId} label="USDC"/> · Minimum {format(amount)} USDC · Auto-invest {invest ? "on" : "off"}</p>
       <button type="button" disabled={loading} onClick={simulate}>
-        {loading ? "Simulating…" : `Simulate ${format(amount)} USDC`}
+        {loading ? "Checking both vaults…" : `Simulate ${format(amount)} USDC`}
       </button>
-    </> : <p><span className="status unknown">Can’t verify</span> {supported
-      ? "Enter a positive amount with up to seven decimal places."
-      : "Select Meru and turn on auto-invest for this live check."}</p>}
+    </> : <p><span className="status unknown">Can’t verify</span> Enter a positive amount with up to seven decimal places.</p>}
     <div aria-live="polite" aria-busy={loading}>
-      {result && <>
-        {result.status === "Unknown" ? <p><span className="status unknown">Can’t verify</span> {result.reason}</p> : <>
-          <p><span className="status pass">Simulated</span> <strong>{format(result.intent.amount)} USDC</strong> into Meru</p>
-          <p><Explorer id={result.intent.vault} label="Meru"/> → <Explorer id={result.strategy} label="Strategy"/> → <Explorer id={result.pool} label="Pool"/></p>
-          <p>{format(result.intent.amount)} USDC allocated to the strategy · <strong>{format(result.supplied)} USDC supplied to the pool</strong>
+      {result && evidence && valid && <>
+        <Exposure evidence={evidence} amount={amount} invest={invest} cap={cap}/>
+        {result.status === "Simulated" && <>
+          <p><span className="status">Simulated</span> <strong>{format(result.intent.amount)} USDC</strong> into Meru</p>
+          <p>{!invest && "Existing holdings · "}<Explorer id={result.intent.vault} label="Meru"/> → <Explorer id={result.strategy} label="Strategy"/> → <Explorer id={result.pool} label="Pool"/></p>
+          {invest ? <p>{format(result.intent.amount)} USDC allocated to the strategy · <strong>{format(result.supplied)} USDC supplied to the pool</strong>
             {result.supplied < result.intent.amount && <> · {format(result.intent.amount - result.supplied)} USDC returned to Meru</>}</p>
+            : <p>The deposit stays idle. Minted shares still own a portion of Meru’s existing pool position.</p>}
           <p>Simulation ledger <a href={`https://stellar.expert/explorer/public/ledger/${result.ledger}`}>{result.ledger.toLocaleString("en-US")}</a></p>
           <details>
             <summary>Inspect simulated shares and ledger reads</summary>
@@ -101,7 +138,7 @@ export function MainnetEvidence() {
   return <section className="card evidence" aria-label="Mainnet evidence">
     <p className="eyebrow">STELLAR MAINNET · READ ONLY</p>
     <h2>Beans and Meru</h2>
-    <p className="muted">Check where each vault invests using unsigned allocation simulations and on-chain strategy settings. The deposit example stays illustrative.</p>
+    <p className="muted">Check where each vault invests using unsigned allocation simulations and on-chain strategy settings. This separate check covers current holdings only.</p>
     <button type="button" onClick={refresh} disabled={loading}>Refresh mainnet evidence</button>
     <div aria-live="polite" aria-busy={loading}>
       {loading && <p>Reading vaults and strategies…</p>}

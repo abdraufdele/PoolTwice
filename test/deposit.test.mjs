@@ -3,6 +3,7 @@ import test from "node:test";
 import {Address, Contract, Networks, nativeToScVal, scValToNative, StrKey, xdr} from "@stellar/stellar-sdk";
 import {demoAccount, expireDeposit, simulateDeposit, usdcId} from "../lib/deposit.ts";
 import {vaults} from "../lib/mainnet.ts";
+import {simulatePortfolio, evaluatePortfolio} from "../lib/portfolio.ts";
 
 const vault = vaults.Meru;
 const strategy = "CDB2WMKQQNVZMEBY7Q7GZ5C7E7IAFSNMZ7GGVD6WKTCEWK7XOIAVZSAP";
@@ -39,7 +40,7 @@ function simulation(call, options) {
   const allocation = map({asset: addr(options.asset ?? usdcId),
     strategy_allocations: vec([row(strategy, options.allocated ?? amount), xdr.ScVal.scvVoid()])});
   const retval = vec([vec([int(options.returned ?? amount)]), int(options.minted ?? shares),
-    options.unsupported ? xdr.ScVal.scvVoid() : vec([allocation])]);
+    options.unsupported || options.idle ? xdr.ScVal.scvVoid() : vec([allocation])]);
   const events = [
     transfer(demoAccount, vault, amount),
     event(vault, [sym("mint"), addr(vault), addr(demoAccount)], int(shares)),
@@ -49,6 +50,7 @@ function simulation(call, options) {
     transfer(strategy, pool, options.transferred ?? supplied),
     event(strategy, [nativeToScVal("BlendStrategy"), sym("deposit")], map({amount: int(supplied), from: addr(vault)})),
   ];
+  if (options.idle && !options.unexpectedTransfers) events.splice(3);
   if (options.refund && !options.missingRefund) events.push(transfer(strategy, vault, options.refund));
   if (options.reverted) events[2].inSuccessfulContractCall = false;
   if (options.duplicate) events.push(events[2]);
@@ -82,28 +84,62 @@ function reader(options = {}) {
           }}},
         ]};
       }
-      return {latestLedger: options.configLedger ?? 102, entries: [
-        instance(vault, [pair(vec([sym("TotalAssets")]), u32(1)),
+      const beans = keys[0].equals(new Contract(vaults.Beans).getFootprint());
+      const config = [pair(vec([sym("TotalAssets")]), u32(1)),
           pair(vec([sym("AssetStrategySet"), u32(0)]), map({address: addr(usdcId),
-            strategies: vec([strategy, unused].map(id => map({address: addr(id), paused: bool(false)})))}))], 90),
+            strategies: vec([strategy, unused].map(id => map({address: addr(id), paused: bool(false)})))}))];
+      if (beans && !options.missingSupply) config.push(pair(vec([sym("TotalSupply")]), int(amount * 2n)));
+      return {latestLedger: options.configLedger ?? 102, entries: [
+        instance(beans ? vaults.Beans : vault, config, beans ? options.beansModified ?? 90 : 90),
         instance(strategy, [pair(vec([sym("Config")]), map({asset: addr(usdcId), pool: addr(options.pool ?? pool)}))],
           options.modified ?? 90),
       ]};
     },
     async simulateTransaction(tx) {
       assert.equal(tx.networkPassphrase, Networks.PUBLIC);
-      assert.equal(tx.source, demoAccount);
-      assert.equal(tx.sequence, "46");
       assert.equal(tx.signatures.length, 0);
       assert.equal(tx.operations.length, 1);
       const call = tx.operations[0].func.invokeContract;
+      if (Address.fromScAddress(call.contractAddress).toString() === vaults.Beans) {
+        assert.equal(call.functionName.toString(), "fetch_total_managed_funds");
+        const retval = vec([map({asset: addr(usdcId), total_amount: int(amount * 2n), idle_amount: int(0n),
+          invested_amount: int(amount * 2n), strategy_allocations: vec([row(strategy, amount * 2n), row(unused, 0n)])})]);
+        return {latestLedger: 101, transactionData: {}, result: {retval}};
+      }
+      assert.equal(tx.source, demoAccount);
+      assert.equal(tx.sequence, "46");
       assert.equal(Address.fromScAddress(call.contractAddress).toString(), vault);
       assert.equal(call.functionName.toString(), "deposit");
-      assert.deepEqual(call.args.map(x => scValToNative(x)), [[amount], [amount], demoAccount, true]);
+      assert.deepEqual(call.args.map(x => scValToNative(x)), [[amount], [amount], demoAccount, !options.idle]);
       return simulation(call, options);
     },
   };
 }
+
+test("unsigned Beans holdings and exact Meru deposit feed the cap decision together", async () => {
+  const evidence = await simulatePortfolio(amount, true, reader());
+  const result = evaluatePortfolio(evidence, amount, true, 8000n);
+  assert.equal(result.status, "over", result.reason);
+  assert.equal(result.candidate, 6_000_000_000n);
+});
+
+test("idle simulation accepts only a matching void allocation and no downstream transfers", async () => {
+  const evidence = await simulatePortfolio(amount, false, reader({idle: true}));
+  const result = evaluatePortfolio(evidence, amount, false, 8000n);
+  assert.equal(result.status, "over", result.reason);
+  assert.equal(evidence.deposit.supplied, 0n);
+  assert.ok(result.after > result.before && result.after < amount * 2n);
+  const conflict = await simulateDeposit(amount, reader({idle: true, unexpectedTransfers: true}), false);
+  assert.equal(conflict.status, "Unknown");
+});
+
+test("incomplete or changed Beans supply withholds the verdict while retaining P1 evidence", async () => {
+  for (const options of [{missingSupply: true}, {beansModified: 102}]) {
+    const evidence = await simulatePortfolio(amount, true, reader(options));
+    assert.equal(evidence.deposit.status, "Simulated");
+    assert.equal(evaluatePortfolio(evidence, amount, true, 8000n).status, "unknown");
+  }
+});
 
 test("exact unsigned Meru intent reconciles shares, route, transfers and distinct ledger reads", async () => {
   const result = await simulateDeposit(amount, reader());
