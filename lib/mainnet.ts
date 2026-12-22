@@ -5,8 +5,9 @@ export const vaults = {
   Meru: "CCA2ZJP5BVRXYTQH4FAGHCAUMRYCXVC4CRYC2NXHWMR7TIVX36U7F5HR",
 };
 const ids = Object.values(vaults);
-const freshnessMs = 60_000;
-type Reader = Pick<rpc.Server, "getNetwork" | "getLatestLedger" | "getLedgerEntries" | "simulateTransaction">;
+export const freshnessMs = 60_000;
+export type Reader = Pick<rpc.Server, "getNetwork" | "getLatestLedger" | "getLedgerEntries" | "simulateTransaction">;
+export const mainnetReader = () => new rpc.Server("https://mainnet.sorobanrpc.com", {timeout: 15_000});
 type Route = {vault: string; strategy: string; asset: string; ledger: number; pool?: string};
 export type Evidence = {
   status: "Both share a pool" | "Different pools" | "Unknown";
@@ -17,12 +18,12 @@ export type Evidence = {
   routes: Route[];
 };
 
-class Unverified extends Error {}
-function requireData(valid: unknown, reason = "Incomplete or conflicting contract data."): asserts valid {
+export class Unverified extends Error {}
+export function requireData(valid: unknown, reason = "Incomplete or conflicting contract data."): asserts valid {
   if (!valid) throw new Unverified(reason);
 }
 
-function contract(value: xdr.ScVal) {
+export function contract(value: xdr.ScVal) {
   requireData(value?.type === "scvAddress");
   const id = scValToNative(value);
   requireData(typeof id === "string" && StrKey.isValidContract(id));
@@ -30,7 +31,7 @@ function contract(value: xdr.ScVal) {
 }
 
 // DeFindex uses enum keys in instance storage and symbol keys in structs.
-function field(entries: xdr.ScMapEntry[], name: string, index?: number) {
+export function field(entries: xdr.ScMapEntry[], name: string, index?: number) {
   const matches = entries.filter(({key}) => {
     const tag = key.type === "scvVec" ? key.vec?.[0] : key;
     return tag?.type === "scvSymbol" && scValToNative(tag) === name;
@@ -46,7 +47,7 @@ function field(entries: xdr.ScMapEntry[], name: string, index?: number) {
   return val;
 }
 
-function struct(val: xdr.ScVal) {
+export function struct(val: xdr.ScVal) {
   requireData(val.type === "scvMap" && val.map);
   return val.map;
 }
@@ -61,48 +62,62 @@ async function allocation(reader: Reader, vault: string) {
     !rpc.Api.isSimulationRestore(sim) && sim.result, "Couldn’t read vault allocations.");
   const ledger = sim.latestLedger;
   requireData(Number.isSafeInteger(ledger) && ledger > 0);
-  const funds = sim.result.retval;
+  return managedFunds(sim.result.retval, vault, ledger);
+}
+
+export function integer(value: xdr.ScVal) {
+  requireData(value?.type === "scvI128");
+  const n = scValToNative(value);
+  requireData(typeof n === "bigint" && n >= 0n);
+  return n;
+}
+
+// The deposit event embeds the same structure as fetch_total_managed_funds.
+export function managedFunds(funds: xdr.ScVal, vault: string, ledger: number) {
   requireData(funds.type === "scvVec" && funds.vec?.length === 1);
   const data = struct(funds.vec[0]);
   const asset = contract(field(data, "asset"));
   const entries = field(data, "strategy_allocations");
   requireData(entries.type === "scvVec" && entries.vec);
   const amounts = new Map<string, bigint>();
+  const paused = new Map<string, boolean>();
   let sum = 0n;
   for (const item of entries.vec) {
     const row = struct(item);
     const id = contract(field(row, "strategy_address"));
-    const amount = scValToNative(field(row, "amount"));
-    requireData(typeof amount === "bigint" && amount >= 0n && !amounts.has(id));
-    requireData(scValToNative(field(row, "paused")) === false || amount === 0n, "Invested strategy paused.");
+    const amount = integer(field(row, "amount"));
+    const flag = field(row, "paused");
+    requireData(flag.type === "scvBool" && !amounts.has(id));
+    requireData(!flag.b || amount === 0n, "Invested strategy paused.");
+    paused.set(id, flag.b);
     amounts.set(id, amount);
     sum += amount;
   }
-  const idle = scValToNative(field(data, "idle_amount"));
-  requireData(typeof idle === "bigint" && idle >= 0n && sum === scValToNative(field(data, "invested_amount")) &&
-    idle + sum === scValToNative(field(data, "total_amount")), "Vault allocation totals disagree.");
+  const idle = integer(field(data, "idle_amount"));
+  requireData(sum === integer(field(data, "invested_amount")) &&
+    idle + sum === integer(field(data, "total_amount")), "Vault allocation totals disagree.");
   const funded = [...amounts.keys()].filter(id => amounts.get(id)! > 0n);
   requireData(funded.length === 1, "Expected one funded strategy per vault.");
-  return {route: {vault, asset, ledger, strategy: funded[0]}, amounts};
+  return {route: {vault, asset, ledger, strategy: funded[0]}, amounts, paused, idle, total: idle + sum};
 }
 
-function checkVault(storage: xdr.ScMapEntry[], route: Route, amounts: Map<string, bigint>) {
+export function checkVault(storage: xdr.ScMapEntry[], route: Route, paused: Map<string, boolean>) {
   const count = field(storage, "TotalAssets");
   requireData(count.type === "scvU32" && count.u32 === 1, "Expected one asset per vault.");
   const asset = struct(field(storage, "AssetStrategySet", 0));
   const strategies = field(asset, "strategies");
   requireData(contract(field(asset, "address")) === route.asset &&
-    strategies.type === "scvVec" && strategies.vec?.length === amounts.size);
-  const remaining = new Set(amounts.keys());
-  for (const item of strategies.vec) {
+    strategies.type === "scvVec" && strategies.vec?.length === paused.size);
+  const expected = [...paused.keys()];
+  for (const [i, item] of strategies.vec.entries()) {
     const strategy = struct(item);
     const id = contract(field(strategy, "address"));
-    requireData(remaining.delete(id), "A vault changed during the check.");
-    if (id === route.strategy) requireData(scValToNative(field(strategy, "paused")) === false);
+    requireData(expected[i] === id && scValToNative(field(strategy, "paused")) === paused.get(id),
+      "A vault changed during the check.");
   }
 }
 
-async function instances(reader: Reader, requested: string[]) {
+export async function instances(reader: Reader, requested: string[], simulationLedger?: number) {
   const keys = requested.map(id => new Contract(id).getFootprint());
   const {entries, latestLedger} = await reader.getLedgerEntries(...keys);
   requireData(Number.isSafeInteger(latestLedger) && latestLedger > 0 && entries.length === keys.length);
@@ -113,6 +128,11 @@ async function instances(reader: Reader, requested: string[]) {
     const {val, liveUntilLedgerSeq, lastModifiedLedgerSeq} = matches[0];
     requireData(liveUntilLedgerSeq === undefined || liveUntilLedgerSeq >= latestLedger);
     requireData(lastModifiedLedgerSeq === undefined || lastModifiedLedgerSeq <= latestLedger);
+    if (simulationLedger !== undefined) {
+      requireData(lastModifiedLedgerSeq !== undefined && Number.isSafeInteger(lastModifiedLedgerSeq) &&
+        lastModifiedLedgerSeq > 0 && lastModifiedLedgerSeq <= simulationLedger &&
+        Number.isSafeInteger(liveUntilLedgerSeq), "Contract configuration changed or is unavailable.");
+    }
     requireData(val.type === "contractData");
     const data = val.contractData;
     requireData(data.contract.equals(new Contract(id).address().toScAddress()) &&
@@ -123,13 +143,31 @@ async function instances(reader: Reader, requested: string[]) {
   return {ledger: latestLedger, storage};
 }
 
+export function strategyPool(storage: xdr.ScMapEntry[], asset: string) {
+  const config = struct(field(storage, "Config"));
+  requireData(contract(field(config, "asset")) === asset, "Strategy and vault assets disagree.");
+  const pool = contract(field(config, "pool"));
+  requireData(!ids.includes(pool) && pool !== asset);
+  return pool;
+}
+
+function ledgerTime(head: rpc.Api.GetLatestLedgerResponse) {
+  const closedAt = Number(head.closeTime) * 1000;
+  requireData(Number.isSafeInteger(head.sequence) && head.sequence > 0 &&
+    head.headerXdr.ledgerSeq === head.sequence &&
+    head.headerXdr.scpValue.closeTime.toString() === head.closeTime &&
+    Number.isSafeInteger(closedAt) && closedAt <= Date.now() + 5000,
+    "Couldn’t verify the ledger time.");
+  return closedAt;
+}
+
 export function expireEvidence(result: Evidence, now = Date.now()): Evidence {
   if (result.expiresAt === undefined || now < result.expiresAt) return result;
   return {...result, status: "Unknown", reason: "Evidence expired. Refresh to check again.", expiresAt: undefined};
 }
 
 export async function refreshMainnetEvidence(
-  reader: Reader = new rpc.Server("https://mainnet.sorobanrpc.com", {timeout: 10_000}),
+  reader: Reader = mainnetReader(),
 ): Promise<Evidence> {
   const evidence: Evidence = {status: "Unknown", checkedAt: Date.now(), routes: []};
   try {
@@ -148,19 +186,14 @@ export async function refreshMainnetEvidence(
     evidence.ledger = snapshot.ledger;
     requireData(routes.every(r => snapshot.ledger >= r.ledger && snapshot.ledger - r.ledger <= 2) &&
       snapshot.ledger >= head.sequence &&
-      snapshot.ledger - head.sequence <= 2 && head.headerXdr.ledgerSeq === head.sequence &&
-      head.headerXdr.scpValue.closeTime.toString() === head.closeTime,
+      snapshot.ledger - head.sequence <= 2,
       "Ledger readings disagree. Refresh to try again.");
-    const closedAt = Number(head.closeTime) * 1000;
-    requireData(Number.isSafeInteger(closedAt) && closedAt <= Date.now() + 5000,
-      "Couldn’t verify the ledger time.");
-    evidence.routes = discovery.map(({route, amounts}) => {
+    const closedAt = ledgerTime(head);
+    evidence.routes = discovery.map(({route, paused}) => {
       const {vault, asset, strategy} = route;
-      checkVault(snapshot.storage(vault), route, amounts);
-      const config = struct(field(snapshot.storage(strategy), "Config"));
-      requireData(contract(field(config, "asset")) === asset, "Strategy and vault assets disagree.");
-      const pool = contract(field(config, "pool"));
-      requireData(!ids.includes(pool) && !strategies.includes(pool));
+      checkVault(snapshot.storage(vault), route, paused);
+      const pool = strategyPool(snapshot.storage(strategy), asset);
+      requireData(!strategies.includes(pool));
       return {...route, pool};
     });
     // Both paths are from the same verified public network.

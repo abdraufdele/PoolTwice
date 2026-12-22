@@ -3,7 +3,7 @@ import {useState} from "react";
 import {evaluate,format,percent,units,UNIT, type Scenario} from "../lib/decision";
 import {WalletDemo} from "./wallet";
 import proof from "../lib/testnet-proof.json";
-import {MainnetEvidence} from "./mainnet-evidence";
+import {DepositSimulation, MainnetEvidence} from "./mainnet-evidence";
 export default function Page(){
   const [scenario,setScenario]=useState<Scenario>("shared");
   const [amount,setAmount]=useState("1000");
@@ -31,6 +31,7 @@ export default function Page(){
         {scenario==="shared"&&!invest&&<p className="note">This alternate example starts with 1,000 USDC already invested inside the destination vault. Your new cash stays idle, but your new shares still own part of that pool position. This is modeled, not a live quote.</p>}
       </div>
     </section>
+    <DepositSimulation key={amount + ":" + scenario + ":" + invest} amount={input} supported={scenario==="shared" && invest}/>
     <MainnetEvidence/>
     <WalletDemo amount={result.status==="pass"&&scenario==="shared"&&invest&&input!==null&&input>=10000n?input/10000n:null}/>
     <details className="card evidence"><summary>Recorded testnet proof</summary><p>A temporary SDK signer deposited {proof.amount} test XLM into the documented DeFindex vault. The ledger recorded the exact transfer at ledger {proof.ledger}. This is separate from your own wallet run.</p><a href={"https://stellar.expert/explorer/testnet/tx/"+proof.hash}>Inspect the recorded deposit</a></details>
