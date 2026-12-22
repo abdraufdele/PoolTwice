@@ -1,6 +1,6 @@
 # Start PoolTwice with Codex CLI (Windows)
 
-Start from **this ZIP**, not a blank project. Extract to a new folder so you don't overwrite any local edits. Open PowerShell in the extracted `PoolTwice` folder (the one containing `package.json`). This repo uses **Node.js 24 or newer**, npm, and the committed lockfile.
+Continue from the existing **PoolTwice-release** Git checkout (the folder containing `package.json` and the published Git history), not a new ZIP or blank project. Keep uncommitted edits intact. This repo uses **Node.js 24 or newer**, npm, and the committed lockfile.
 
 ## 1. Verify without spending Codex allowance
 
@@ -25,8 +25,10 @@ codex.cmd
 
 If you installed with the standalone Windows installer instead of npm, use `codex` rather than `codex.cmd`. Sign in with ChatGPT on the account whose allowance you want to use. Run in this folder so Codex loads `AGENTS.md` automatically. If you use Git, initialize and commit this baseline before editing. Start with Sol/Medium for a straightforward fix; use Astra/High for a stubborn signing bug or review of amount calculations.
 
-## 3. One copyable prompt, only if the signing flow fails
+## 3. Start the next priority milestone
 
-> Read AGENTS.md and only the Next task section of plan.md. Continue the existing PoolTwice page. Fix the Stellar testnet Varial signing problem in app/wallet.tsx and lib/testnet.ts as needed. Here is the exact error: [paste error]. Preserve the exposure preview and mainnet read-only behavior. Verify the exact approved transfer, or report the precise manual wallet step still needed. Run npm run verify; list changed files and what was actually tested. Do not rebuild or add features.
+The browser-signed Varial receipt and live holdings refresh are already complete. Do not rerun them as standalone build tasks.
 
-If signing works, skip that prompt. Save the receipt and use the next unchecked milestone in `plan.md`. Give Codex one task per prompt and send Dot the first error plus relevant files or diff if it stalls. Don't paste an entire chat transcript.
+> Read AGENTS.md and the Next task and priority order in plan.md. Implement P1 (exact live unsigned USDC deposit simulation) in the existing app. Reuse the Stellar SDK and current mainnet evidence reader; show exact intent, result, ledger and checked time; return Unknown on missing/stale/conflicting or unsupported evidence. No mainnet writes, no keys or signing, no extrapolating small probes. Keep the existing Varial Testnet flow and illustrative example intact. Add focused tests, run npm run verify, report the exact live result or blocker, update plan.md status truthfully, and stop. Don't begin P2 yet.
+
+After the milestone passes, continue P2–P5 in order; give Codex one task per prompt. Use `npm.cmd` and `codex.cmd` in PowerShell. Report the first actual blocker rather than starting another broad verification or research session.

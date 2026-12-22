@@ -5,7 +5,9 @@
 **Build for:** Stellar wallets and Earn apps offering multiple USDC vaults. The saver is the beneficiary. This is an exposure check, not a safety score or investment recommendation.
 
 ## How to work
-- Start at [plan.md](./plan.md), section **Next task**. Work on one milestone; do not redo the research, rewrite the app, or add integrations outside that milestone.
+- Start at [plan.md](./plan.md), section **Next task**. Ship the next unfinished milestone in priority order. Do not redo completed milestones, rewrite the app, or spend sessions on verification without delivering a usable feature. Use focused acceptance tests and one final verify run per milestone.
+- Priority: exact live deposit simulation → shared-pool exposure and resized amount → second simulation and integrated protection flow → reusable Earn integration → public demo, independent feedback and judge handoff. No generic dashboard, extra protocols, AI, or new contract unless required for the current milestone.
+- A current vault allocation is not a future deposit route. Never extrapolate a small probe, invent wallet balances, or call a modeled amount verified. Bind the result to the exact deposit intent, network, asset, vault, account and fresh ledger evidence. Testnet signing stays clearly separate from mainnet simulation.
 - Stack: TypeScript, Next.js, Stellar JS SDK, Node 24, npm and the committed lockfile. Keep calculation, protocol reads, signing and receipt verification separate.
 - Mainnet stays read-only. Write and sign only on Stellar testnet. Never collect or commit private keys. Clearly label illustrative, recorded, simulated and confirmed results.
 - Use integer token units and round an allowed deposit down. Identify pools by network plus contract ID. If data is stale, unknown or insufficient for the decision, return **Can’t verify** and withhold signing. A cap applies only inside PoolTwice.
