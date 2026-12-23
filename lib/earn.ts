@@ -91,3 +91,12 @@ export function testnetSigningEligibility(flow: TestnetProtection, check: TestCh
     ? {canSign: true as const, active, expiresAt: testDeadline(check)}
     : {canSign: false as const, active: undefined, expiresAt: null};
 }
+
+// Real-input counterpart to the illustrative EarnProtection. Each host gets
+// its own private session; both the homepage and developer example use this.
+export {accountIntent as accountEarnIntent, type AccountEarnResult, type AccountIntent} from "./account.ts";
+import {AccountProtection} from "./account.ts";
+import {simulateAccount} from "./account-evidence.ts";
+export class AccountEarnProtection extends AccountProtection {
+  constructor(){super(simulateAccount);}
+}

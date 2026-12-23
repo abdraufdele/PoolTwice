@@ -2,7 +2,9 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {Address, Contract, Networks, nativeToScVal, scValToNative, StrKey, xdr} from "@stellar/stellar-sdk";
 import {demoAccount, expireDeposit, simulateDeposit, usdcId} from "../lib/deposit.ts";
-import {vaults} from "../lib/mainnet.ts";
+import {readShares,vaults} from "../lib/mainnet.ts";
+import {simulateAccount} from "../lib/account-evidence.ts";
+import {accountIntent,evaluateAccountEvidence} from "../lib/account.ts";
 import {simulatePortfolio, evaluatePortfolio} from "../lib/portfolio.ts";
 
 const vault = vaults.Meru;
@@ -29,12 +31,13 @@ const invocation = (call, ...subInvocations) => ({
 
 // Rebuild the supported return and event shapes observed at ledger 66,129,995.
 function simulation(call, options) {
+  const owner=options.owner??demoAccount;
   const total = 54_661_257_102_959n;
   const supplied = amount - (options.refund ?? 0n);
   const funds = map({asset: addr(usdcId), total_amount: int(total), idle_amount: int(0n),
     invested_amount: int(options.invested ?? total),
     strategy_allocations: vec([row(strategy, total), row(unused, 0n)])});
-  const deposit = map({amounts: vec([int(amount)]), depositor: addr(options.depositor ?? demoAccount),
+  const deposit = map({amounts: vec([int(amount)]), depositor: addr(options.depositor ?? owner),
     df_tokens_minted: int(shares), total_managed_funds_before: vec([funds]),
     total_supply_before: int(options.supply ?? 50_054_433_312_822n)});
   const allocation = map({asset: addr(options.asset ?? usdcId),
@@ -42,8 +45,8 @@ function simulation(call, options) {
   const retval = vec([vec([int(options.returned ?? amount)]), int(options.minted ?? shares),
     options.unsupported || options.idle ? xdr.ScVal.scvVoid() : vec([allocation])]);
   const events = [
-    transfer(demoAccount, vault, amount),
-    event(vault, [sym("mint"), addr(vault), addr(demoAccount)], int(shares)),
+    transfer(owner, vault, amount),
+    event(vault, [sym("mint"), addr(vault), addr(owner)], int(shares)),
     event(vault, [nativeToScVal("DeFindexVault"), sym("deposit")], deposit),
     transfer(vault, strategy, amount),
     event(pool, [sym("supply"), addr(usdcId), addr(strategy)], vec([int(supplied), int(1n)])),
@@ -54,7 +57,7 @@ function simulation(call, options) {
   if (options.refund && !options.missingRefund) events.push(transfer(strategy, vault, options.refund));
   if (options.reverted) events[2].inSuccessfulContractCall = false;
   if (options.duplicate) events.push(events[2]);
-  const payment = new Contract(usdcId).call("transfer", addr(demoAccount), addr(vault), int(amount));
+  const payment = new Contract(usdcId).call("transfer", addr(owner), addr(vault), int(amount));
   const root = options.wrongIntent ? new Contract(vault).call("deposit", ...call.args.slice(0,3), bool(false))
     .body.invokeHostFunctionOp.hostFunction.invokeContract : call;
   const auth = [{credentials: {type: "sorobanCredentialsSourceAccount"},
@@ -89,6 +92,7 @@ function reader(options = {}) {
           pair(vec([sym("AssetStrategySet"), u32(0)]), map({address: addr(usdcId),
             strategies: vec([strategy, unused].map(id => map({address: addr(id), paused: bool(false)})))}))];
       if (beans && !options.missingSupply) config.push(pair(vec([sym("TotalSupply")]), int(amount * 2n)));
+      if (!beans && options.owner) config.push(pair(vec([sym("TotalSupply")]), int(options.supply??50_054_433_312_822n)));
       return {latestLedger: options.configLedger ?? 102, entries: [
         instance(beans ? vaults.Beans : vault, config, beans ? options.beansModified ?? 90 : 90),
         instance(strategy, [pair(vec([sym("Config")]), map({asset: addr(usdcId), pool: addr(options.pool ?? pool)}))],
@@ -100,17 +104,24 @@ function reader(options = {}) {
       assert.equal(tx.signatures.length, 0);
       assert.equal(tx.operations.length, 1);
       const call = tx.operations[0].func.invokeContract;
-      if (Address.fromScAddress(call.contractAddress).toString() === vaults.Beans) {
+      const target=Address.fromScAddress(call.contractAddress).toString();
+      if (call.functionName.toString()==="balance") {
+        assert.equal(tx.source,options.owner);
+        assert.deepEqual(call.args.map(scValToNative),[options.owner]);
+        if(options.failShare===target) return {latestLedger:101,error:"not available"};
+        return {latestLedger:100,transactionData:{},result:{retval:int(target===vaults.Beans?options.beansOwned:options.meruOwned),auth:[]}};
+      }
+      if (target === vaults.Beans) {
         assert.equal(call.functionName.toString(), "fetch_total_managed_funds");
         const retval = vec([map({asset: addr(usdcId), total_amount: int(amount * 2n), idle_amount: int(0n),
           invested_amount: int(amount * 2n), strategy_allocations: vec([row(strategy, amount * 2n), row(unused, 0n)])})]);
-        return {latestLedger: 101, transactionData: {}, result: {retval}};
+        return {latestLedger: 101, transactionData: {}, result: {retval,auth:[]}};
       }
-      assert.equal(tx.source, demoAccount);
+      assert.equal(tx.source, options.owner??demoAccount);
       assert.equal(tx.sequence, "46");
       assert.equal(Address.fromScAddress(call.contractAddress).toString(), vault);
       assert.equal(call.functionName.toString(), "deposit");
-      assert.deepEqual(call.args.map(x => scValToNative(x)), [[amount], [amount], demoAccount, !options.idle]);
+      assert.deepEqual(call.args.map(x => scValToNative(x)), [[amount], [amount], options.owner??demoAccount, !options.idle]);
       return simulation(call, options);
     },
   };
@@ -180,3 +191,27 @@ for (const [name, options] of Object.entries({
     assert.equal(result.pool, undefined);
   });
 }
+
+
+test("actual non-demo public account is bound to both share getters, funded source, deposit and USDC transfer",async()=>{
+ const owner=StrKey.encodeEd25519PublicKey(new Uint8Array(32).fill(9));
+ const fixture=reader({owner,beansOwned:4_000_000_000n,meruOwned:2_000_000_000n});
+ const intent=accountIntent(owner,amount,true,8000n);
+ const result=await simulateAccount(intent,fixture);
+ assert.equal(result.deposit.status,"Simulated",result.deposit.reason);
+ assert.equal(result.deposit.intent.source,owner);
+ assert.equal(result.deposit.funding.owner,owner);
+ assert.equal(result.portfolio.beans.owned,4_000_000_000n);
+ assert.equal(result.portfolio.meru.owned,2_000_000_000n);
+ assert.equal(result.portfolio.available,amount);
+ assert.notEqual(evaluateAccountEvidence(result,intent).status,"unknown");
+});
+test("verified zero getter response is distinct from unavailable ownership",async()=>{
+ const owner=StrKey.encodeEd25519PublicKey(new Uint8Array(32).fill(9));
+ const fixture=reader({owner,beansOwned:0n,meruOwned:0n});
+ assert.equal((await readShares(fixture,"Beans",owner)).units,0n);
+ const failed=reader({owner,beansOwned:0n,meruOwned:0n,failShare:vaults.Meru});
+ await assert.rejects(readShares(failed,"Meru",owner),/verify the Meru share balance/);
+ const intent=accountIntent(owner,amount,true,8000n),result=await simulateAccount(intent,failed);
+ assert.equal(evaluateAccountEvidence(result,intent).status,"unknown");
+});

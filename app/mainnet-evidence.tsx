@@ -3,6 +3,7 @@ import {expireEvidence, refreshMainnetEvidence, vaults, type Evidence} from "../
 import {demoAccount, usdcId} from "../lib/deposit";
 import {BPS, CASH, format, percent, TOTAL, UNIT} from "../lib/decision";
 import type {Preview} from "../lib/protection";
+import {ExposureBars, RouteDiagram} from "./brand";
 
 const recordedPool = "CAJJZSGMMM3PD7N33TAPHGBUGTB43OC73HVIK2L2G6BNGGGYOSSYBXBD";
 
@@ -12,7 +13,7 @@ function Explorer({id, label}: {id: string; label: string}) {
     target="_blank" rel="noopener noreferrer">{label} {id.slice(0, 6)}…{id.slice(-5)}</a>;
 }
 
-function concentration(value: bigint) {
+export function concentration(value: bigint) {
   if (value * BPS % TOTAL === 0n) return percent(value) + "%";
   const rounded = (value * BPS + TOTAL / 2n) / TOTAL;
   return `≈${rounded / 100n}.${String(rounded % 100n).padStart(2, "0")}%`;
@@ -25,10 +26,10 @@ function Exposure({evidence, decision: result}: Preview) {
   return <>
     <p><span className={"status " + result.status}>{result.status === "pass" ? "Within cap" : "Over cap"}</span>
       {" "}· {format(result.cap * UNIT / 100n)}% cap</p>
-    <p>{shared ? "Beans + Meru share" : "Beans keeps its exposure to"} <Explorer id={beans.pool} label="Pool"/></p>
-    <p className="eyebrow">BEFORE → AFTER</p>
-    <div className="metric">{concentration(before)} <span>→</span> {concentration(after)}</div>
-    <p>{format(before)} → {format(after)} USDC of the illustrative 2,000 USDC.</p>
+    <RouteDiagram beans={beans.pool} meru={evidence.deposit.status === "Simulated" ? evidence.deposit.pool : undefined} shared={shared}/>
+    <ExposureBars before={before} after={after} total={TOTAL} cap={result.cap * TOTAL / BPS} pass={result.status === "pass"} beforeLabel={concentration(before)} afterLabel={concentration(after)}/>
+    <p className="amount-line">{format(before)} → {format(after)} USDC of the illustrative 2,000 USDC.</p>
+    <div className="cash-line"><span>Sample cash retained</span><strong>{format(result.remainingCash)} USDC</strong></div>
     {result.status === "over" && <p className="note">The cap is {format(result.cap * TOTAL / BPS)} USDC per pool. The check uses exact share ratios before rounding.</p>}
     {!shared && <p>Separate Meru pool · 0% → {concentration(destination)} ({format(destination)} USDC)</p>}
     {result.status === "over" && candidate === null && <p className="note">{!shared
@@ -73,7 +74,7 @@ export function DepositResult({preview, label, children}: {
 }) {
   const result = preview.evidence.deposit;
   const invest = result.intent.invest;
-  return <section className="card outcome" aria-label={label}>
+  return <section className={"card outcome result-card " + (preview.decision.status === "pass" ? "result-pass" : preview.decision.status === "over" ? "result-over" : "result-unknown")} aria-label={label}>
     <p className="eyebrow">{label}</p>
     <h2>{format(preview.amount)} USDC</h2>
     <Exposure {...preview}/>

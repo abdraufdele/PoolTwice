@@ -3,6 +3,8 @@ import {useEffect, useState} from "react";
 import {format, units, UNIT} from "../../lib/decision";
 import {EarnProtection, earnIntent, type EarnResult} from "../../lib/earn";
 import {DepositResult} from "../mainnet-evidence";
+import {PublicAccountPreview} from "../account-preview";
+import {RouteDiagram, SamplePortfolio, SectionHeading, SiteFooter, SiteHeader} from "../brand";
 
 export default function EarnExample() {
   const [checker] = useState(() => new EarnProtection());
@@ -54,44 +56,48 @@ export default function EarnExample() {
   }
 
   return <main>
-    <header><a href="/" className="brand">◉ PoolTwice</a>
-      <nav aria-label="Demo"><a href="/">Main preview</a><a href="/replay/">Dated replay</a></nav>
-    </header>
-    <section className="panels evidence" aria-label="Earn deposit">
-      <form className="card" onSubmit={event => { event.preventDefault(); void check(); }}>
-        <p className="eyebrow">MERU · USDC</p>
-        <h2>Preview an Earn deposit</h2>
-        <p className="muted">Illustrative portfolio · 1,000 USDC in Beans, 1,000 USDC in cash and no Meru shares.</p>
+    <SiteHeader active="earn"/>
+    <section className="hero compact-hero">
+      <div><div className="badge-row"><span className="network-badge"><i/> Developer example · read-only</span></div>
+      <h1>Protect the <em>deposit flow.</em></h1>
+      <p>The same exposure checker can sit inside any supported Stellar Earn flow. Test the exact deposit, then independently check a smaller amount if needed.</p></div>
+      <div className="hero-aside"><p className="eyebrow">TYPE-SAFE INTEGRATION</p><p>Embed the checked intent, verdict and expiry in your pre-signing flow; this example does not sign or submit on mainnet.</p><a href="https://github.com/abdraufdele/PoolTwice/blob/main/docs/earn-integration.md" target="_blank" rel="noopener noreferrer">Read the integration guide</a></div>
+    </section>
+    <SectionHeading eyebrow="ILLUSTRATIVE INTEGRATION EXAMPLE" title="Try the pre-deposit check"><a className="button-link secondary" href="#account">Try a public account</a></SectionHeading>
+    <section className="workspace" aria-label="Earn deposit">
+      <form className="card input-card" onSubmit={event => { event.preventDefault(); void check(); }}>
+        <SamplePortfolio/>
+        <h2>Preview an Earn deposit</h2><p className="muted tiny">Meru · USDC · illustrative position</p>
         <div className="inputs">
           <label>Deposit (USDC)<input inputMode="decimal" value={deposit} onChange={e => {reset(); setDeposit(e.target.value);}}/></label>
           <label>Cap per pool (%)<input inputMode="decimal" value={limit} onChange={e => {reset(); setLimit(e.target.value);}}/></label>
         </div>
         <label className="toggle"><input type="checkbox" checked={invest} onChange={e => {reset(); setInvest(e.target.checked);}}/> Auto-invest new cash</label>
         <p className="note">Enter up to 1,000 USDC with at most seven decimal places. The cap can range from 0 to 100% with up to two decimal places.</p>
-        <p><button disabled={pending}>{pending ? "Checking exact amounts…" : "Check deposit"}</button></p>
+        <button className="primary-action" disabled={pending}>{pending ? "Checking exact amounts…" : "Check deposit"}<span aria-hidden="true" className="action-chevron"/></button>
       </form>
-      <section className="card" aria-live="polite" aria-busy={pending}>
+      <section className="card decision-card" aria-live="polite" aria-busy={pending}>
         <p className="eyebrow">POOLTWICE · STELLAR MAINNET</p>
         <h2>Deposit decision</h2>
         {result ? <>
           <span className={"status " + result.verdict}>{({pass:"Within cap",over:"Over cap",unknown:"Can’t verify"})[result.verdict]}</span>
           <p>{result.reason}</p>
           {result.eligibleAmount !== null && <p><strong>{format(result.eligibleAmount)} USDC</strong> meets the cap in this preview.</p>}
-          {result.canUseSmaller && result.revised && <button type="button" onClick={resize}>
+          {result.canUseSmaller && result.revised && <button className="primary-action" type="button" onClick={resize}>
             Use smaller amount · {format(result.revised.amount)} USDC
           </button>}
           {result.expiresAt && <p className="muted">Evidence expires {new Date(result.expiresAt).toUTCString()}</p>}
           {!result.canSign && <p className="note">Signing disabled. {result.signingReason}</p>}
-        </> : <p>{pending ? "Simulating the deposit and independently checking a smaller amount if needed…"
-          : "Check live pool exposure before choosing an amount. A smaller amount is offered only after its own simulation passes."}</p>}
+        </> : <><RouteDiagram/><p>{pending ? "Simulating the deposit and independently checking a smaller amount if needed…" : "Check live pool exposure before choosing an amount. A smaller amount is offered only after its own simulation passes."}</p></>}
         <p className="muted">Unsigned mainnet simulation with a public demo account. This cap applies inside the app only.</p>
         <p className="note">RPC unavailable? <a href="/replay/">View the recorded check from 23 Dec 2026</a>. Signing is disabled.</p>
       </section>
     </section>
-    {result?.original && <div className={result.revised ? "panels evidence" : "evidence"}>
+    {result?.original && <section className="proof-section"><SectionHeading eyebrow="INSPECT THE EVIDENCE" title="Exact simulation comparison"/><div className={result.revised ? "panels evidence" : "evidence"}>
       <DepositResult label="Original deposit" preview={result.original}/>
       {result.revised && <DepositResult label={result.selected ? "Selected smaller deposit" : "Revised deposit"} preview={result.revised}/>}
-    </div>}
-    <footer>Example integration · <a href="/">Return to PoolTwice</a></footer>
+    </div></section>}
+    <PublicAccountPreview developer/>
+    <SiteFooter/>
   </main>;
 }

@@ -9,8 +9,8 @@ export const usdcId = usdc.contractId(Networks.PUBLIC);
 export const demoAccount = "GB5YZBYYL2SQIBPF25H3MLSM3CKIHMVNC25FFIMFYXPE3ADTBOW4QPG3";
 const vault = vaults.Meru;
 
-async function fundedSource(reader: Reader, amount: bigint) {
-  const accountId = Keypair.fromPublicKey(demoAccount).xdrPublicKey();
+async function fundedSource(reader: Reader, amount: bigint, owner: string) {
+  const accountId = Keypair.fromPublicKey(owner).xdrPublicKey();
   const asset = usdc.toTrustLineXdrObject();
   const accountKey = xdr.LedgerKey.account(new xdr.LedgerKeyAccount({accountId}));
   const lineKey = xdr.LedgerKey.trustline(new xdr.LedgerKeyTrustLine({accountId, asset}));
@@ -22,11 +22,18 @@ async function fundedSource(reader: Reader, amount: bigint) {
       e.lastModifiedLedgerSeq > 0 && e.lastModifiedLedgerSeq <= latestLedger) &&
     account.account.accountId.equals(accountId) && account.account.seqNum >= 0n &&
     line.trustLine.accountId.equals(accountId) && line.trustLine.asset.equals(asset) &&
-    (line.trustLine.flags & 1) === 1, "Couldn’t verify the demo account and its USDC trustline.");
+    Number.isSafeInteger(line.trustLine.flags) && (line.trustLine.flags & 3) === 1,
+    "Couldn’t verify the account and its authorized USDC trustline.");
   const {ext, balance} = line.trustLine;
-  const reserved = ext.type === "v1" ? ext.v1.liabilities.selling : 0n;
-  requireData(reserved >= 0n && balance - reserved >= amount, "The public demo account has insufficient available USDC.");
-  return {source: new Account(demoAccount, account.account.seqNum.toString()), ledger: latestLedger};
+  requireData(ext.type === "v0" || ext.type === "v1", "Unsupported USDC trustline.");
+  const selling = ext.type === "v1" ? ext.v1.liabilities.selling : 0n;
+  requireData(typeof balance === "bigint" && typeof selling === "bigint" &&
+    selling >= 0n && balance >= selling, "Invalid USDC balance or selling liabilities.");
+  const available = balance - selling;
+  requireData(available >= amount, "Insufficient available USDC after selling liabilities.");
+  const sequence = account.account.seqNum;
+  return {source: new Account(owner, sequence.toString()), ledger: latestLedger,
+    funding: {owner, sequence, balance, selling, available}};
 }
 
 function only(value: xdr.ScVal) {
@@ -101,7 +108,7 @@ function inspectDeposit(sim: rpc.Api.SimulateTransactionResponse, intent: Intent
   const {auth, retval} = sim.result;
   const root = auth[0]?.rootInvocation;
   const child = root?.subInvocations[0];
-  const transferCall = new Contract(usdcId).call("transfer", address(demoAccount), address(vault),
+  const transferCall = new Contract(usdcId).call("transfer", address(intent.depositor), address(vault),
     nativeToScVal(amount, {type: "i128"}));
   requireData(auth.length === 1 && auth[0].credentials.type === "sorobanCredentialsSourceAccount" &&
     root.function.type === "sorobanAuthorizedFunctionTypeContractFn" && root.function.contractFn.equals(call) &&
@@ -111,7 +118,7 @@ function inspectDeposit(sim: rpc.Api.SimulateTransactionResponse, intent: Intent
 
   const events = contractEvents(sim.events);
   const deposit = struct(events.take(vault, nativeToScVal("DeFindexVault"), symbol("deposit")));
-  requireData(field(deposit, "depositor").equals(address(demoAccount)) &&
+  requireData(field(deposit, "depositor").equals(address(intent.depositor)) &&
     integer(only(field(deposit, "amounts"))) === amount, "Deposit event disagrees with the request.");
   const before = managedFunds(field(deposit, "total_managed_funds_before"), vault, sim.latestLedger);
   const {asset, strategy} = before.route;
@@ -120,9 +127,9 @@ function inspectDeposit(sim: rpc.Api.SimulateTransactionResponse, intent: Intent
   const shares = checkAllocation(retval, intent, before);
   requireData(shares > 0n && shares === amount * supply / before.total &&
     integer(field(deposit, "df_tokens_minted")) === shares &&
-    integer(events.take(vault, symbol("mint"), address(vault), address(demoAccount))) === shares,
+    integer(events.take(vault, symbol("mint"), address(vault), address(intent.depositor))) === shares,
     "Minted shares disagree with the vault totals or events.");
-  events.transfer(demoAccount, vault, amount);
+  events.transfer(intent.depositor, vault, amount);
   if (invest) events.transfer(vault, strategy, amount);
   else requireData(!events.remaining.length, "Unexpected events for an idle deposit.");
   return {before, supply, shares, events};
@@ -141,14 +148,15 @@ function checkPool(events: ReturnType<typeof contractEvents>, strategy: string, 
   return supplied;
 }
 
-export function intentFor(amount: bigint, invest: boolean) {
-  return {network: Networks.PUBLIC, asset: usdcId, vault, source: demoAccount, depositor: demoAccount,
+export function intentFor(amount: bigint, invest: boolean, owner: string = demoAccount) {
+  return {network: Networks.PUBLIC, asset: usdcId, vault, source: owner, depositor: owner,
     amount, minimum: amount, invest} as const;
 }
 type Intent = ReturnType<typeof intentFor>;
 export type DepositEvidence = {intent: Intent; checkedAt: number} & (
   | {status: "Unknown"; reason: string}
   | {status: "Simulated"; expiresAt: number; ledger: number; configLedger: number; accountLedger: number;
+    funding: Awaited<ReturnType<typeof fundedSource>>["funding"];
     strategy: string; pool: string; shares: bigint; supplied: bigint; supplyBefore: bigint;
     referenceLedger: number; totalBefore: bigint; idleBefore: bigint; investedBefore: bigint}
 );
@@ -159,13 +167,16 @@ export function expireDeposit(result: DepositEvidence, now = Date.now()): Deposi
     reason: "Evidence expired. Simulate again."};
 }
 
-export async function simulateDeposit(amount: bigint, reader: DepositReader = mainnetReader(), invest = true): Promise<DepositEvidence> {
-  const intent = intentFor(amount, invest);
+export async function simulateDeposit(amount: bigint, reader: DepositReader = mainnetReader(), invest = true,
+  accountId?: string): Promise<DepositEvidence> {
+  const intent = intentFor(amount, invest, accountId);
   try {
+    requireData(StrKey.isValidEd25519PublicKey(intent.source) && typeof invest === "boolean",
+      "Enter a valid public Stellar account and investment mode.");
     requireData(typeof amount === "bigint" && amount > 0n && amount <= 9223372036854775807n,
       "Enter a positive USDC amount in token units.");
     const [network, head, account] = await Promise.all([
-      reader.getNetwork(), reader.getHealth(), fundedSource(reader, amount),
+      reader.getNetwork(), reader.getHealth(), fundedSource(reader, amount, intent.source),
     ]);
     requireData(network.passphrase === intent.network, "Couldn’t verify Stellar mainnet.");
     // This RPC returns the close time with getHealth, without downloading the entire ledger.
@@ -188,11 +199,13 @@ export async function simulateDeposit(amount: bigint, reader: DepositReader = ma
       Math.max(account.ledger, head.latestLedger) <= ledger && ledger <= config.ledger &&
       config.ledger - Math.min(account.ledger, head.latestLedger) <= 2, "Ledger readings disagree. Simulate again.");
     checkVault(config.storage(vault), before.route, before.paused);
+    if (accountId !== undefined) requireData(integer(field(config.storage(vault), "TotalSupply")) === supply,
+      "Meru share supply disagrees with the simulation.");
     const pool = strategyPool(config.storage(strategy), usdcId);
     requireData(!before.amounts.has(pool));
     const supplied = invest ? checkPool(events, strategy, pool, amount) : 0n;
     return expireDeposit({status: "Simulated", intent, checkedAt: Date.now(), expiresAt: closedAt + freshnessMs,
-      ledger, accountLedger: account.ledger, configLedger: config.ledger, strategy, pool, shares, supplied,
+      ledger, funding: account.funding, accountLedger: account.ledger, configLedger: config.ledger, strategy, pool, shares, supplied,
       referenceLedger: head.latestLedger, investedBefore: before.amounts.get(strategy)!,
       supplyBefore: supply, totalBefore: before.total, idleBefore: before.idle});
   } catch (error) {

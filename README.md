@@ -9,18 +9,23 @@ Two Earn vaults can put your savings into the same lending pool. PoolTwice check
 3. **30–45 seconds · Compare the two checks.** Open **Simulation evidence** on both cards. On 23 Dec 2026, 1,000 USDC was **Over cap**. A second, exact 600 USDC simulation was **Within cap**. Live amounts can change. Choose **Use smaller amount** only if offered. This updates the preview and leaves mainnet signing disabled.
 4. **45–60 seconds · Inspect proof.** Open [Receipts](http://localhost:3000/#receipts) and follow the protected Varial ledger link. This is a separate real Testnet XLM deposit. Stop before connecting a wallet.
 
+**Actual public-account check (additional judge proof).** Open [the account preview](http://localhost:3000/#account), enter the public demo address `GB5YZBYYL2SQIBPF25H3MLSM3CKIHMVNC25FFIMFYXPE3ADTBOW4QPG3`, 1,000 USDC and 2% cap; keep auto-invest on. On Dec 23, 2026, the live browser returned Over cap at ≈3.86%, and independently verified 519.4318817 USDC Within cap. A second anonymous public vault-holder example included existing Meru shares and independently verified 0.2751057 USDC instead of 0.5 USDC at a 92% cap. See [recorded proof](http://localhost:3000/replay/) for exact snapshots and ledgers. Fresh results may differ. Neither historical candidate is selectable or signable.
+
 **Offline backup** · [Download the 25-second judge clip](./docs/pooltwice-2026-12-23.webm). It uses browser captures from 23 Dec 2026. The simulation evidence has expired.
 
 ## Demo routes
+
+**Public-account preview:** the homepage and Earn example also include a read-only account check at `#account`. Enter a public G-address, never a secret key. Its bounded scope is actual available USDC and known Beans/Meru share positions; unsupported assets and vaults are not covered. The illustrative sample remains separate. Both mainnet previews have signing disabled and return Can’t verify for missing, stale or conflicting data.
+
 
 | Local route | What to try |
 | --- | --- |
 | [`/`](http://localhost:3000/) | Live unsigned mainnet checks. Choose **Example vault · route unavailable** to see **Can’t verify**. |
 | [`/earn/`](http://localhost:3000/earn/) | Try **Check deposit** with the same inputs. The [TypeScript integration guide](./docs/earn-integration.md) covers intent, verdicts, expiry and signing eligibility. |
-| [`/replay/`](http://localhost:3000/replay/) | Recorded, expired mainnet results from 23 Dec 2026. No RPC required. No selection, approval or signing. |
+| [`/replay/`](http://localhost:3000/replay/) | Recorded, expired mainnet results from 23 Dec 2026: two actual-account examples and the earlier illustrative check. No RPC required. No selection, approval or signing. |
 | [`/#receipts`](http://localhost:3000/#receipts) | Confirmed protected Testnet deposit and earlier receipts. |
 
-The live checks use a public demo account for simulation and illustrative portfolio balances. Evidence expires 60 seconds after the reference ledger closes. Edits invalidate the result. If evidence expires, conflicts or is incomplete, run a fresh check. The recorded comparison is always separate. A passing amount meets the selected in-app cap for that check only.
+The illustrative checks use a public demo account for simulation and sample portfolio balances. The actual-account checks use the entered public address and measured supported positions. Evidence expires 60 seconds after the reference ledger closes. Edits invalidate the result. If actual-account evidence expires, its last verified cards remain clearly historical, without an eligible amount or selection control. If evidence expires, conflicts or is incomplete, run a fresh check. The recorded comparison is always separate. A passing amount meets the selected in-app cap for that check only.
 
 ## Run locally
 

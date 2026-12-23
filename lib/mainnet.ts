@@ -1,4 +1,4 @@
-import {Account, BASE_FEE, Contract, Networks, rpc, scValToNative, StrKey, TransactionBuilder, xdr} from "@stellar/stellar-sdk";
+import {Account, Address, BASE_FEE, Contract, Networks, rpc, scValToNative, StrKey, TransactionBuilder, xdr} from "@stellar/stellar-sdk";
 
 export const vaults = {
   Beans: "CBNKCU3HGFKHFOF7JTGXQCNKE3G3DXS5RDBQUKQMIIECYKXPIOUGB2S3",
@@ -53,16 +53,32 @@ export function struct(val: xdr.ScVal) {
 }
 
 // An unsigned getter simulation distinguishes invested strategies from zero balances.
-async function allocation(reader: Reader, vault: string) {
-  const source = new Account(StrKey.encodeEd25519PublicKey(new Uint8Array(32)), "0");
+async function vaultRead(reader: Reader, vault: string, owner: string | undefined, method: string, ...args: xdr.ScVal[]) {
+  const source = new Account(owner ?? StrKey.encodeEd25519PublicKey(new Uint8Array(32)), "0");
   const tx = new TransactionBuilder(source, {fee: BASE_FEE, networkPassphrase: Networks.PUBLIC})
-    .addOperation(new Contract(vault).call("fetch_total_managed_funds")).setTimeout(30).build();
+    .addOperation(new Contract(vault).call(method, ...args)).setTimeout(30).build();
   const sim = await reader.simulateTransaction(tx);
   requireData(rpc.Api.isSimulationSuccess(sim) && !rpc.Api.isSimulationError(sim) &&
-    !("restorePreamble" in sim) && sim.transactionData && sim.result, "Couldn’t read vault allocations.");
+    !("restorePreamble" in sim) && sim.transactionData && sim.result &&
+    (!owner || sim.result.auth?.length === 0), "Vault read failed or requires authorization or restoration.");
   const ledger = sim.latestLedger;
   requireData(Number.isSafeInteger(ledger) && ledger > 0);
-  return managedFunds(sim.result.retval, vault, ledger);
+  return {value: sim.result.retval, ledger};
+}
+
+async function allocation(reader: Reader, vault: string, owner?: string) {
+  const {value, ledger} = await vaultRead(reader, vault, owner, "fetch_total_managed_funds");
+  return managedFunds(value, vault, ledger);
+}
+
+export async function readShares(reader: Reader, name: keyof typeof vaults, owner: string) {
+  const vault = vaults[name];
+  try {
+    const {value, ledger} = await vaultRead(reader, vault, owner, "balance", new Address(owner).toScVal());
+    return {vault, owner, ledger, units: integer(value)};
+  } catch {
+    throw new Unverified("Couldn’t verify the " + name + " share balance.");
+  }
 }
 
 export function integer(value: xdr.ScVal) {
@@ -153,9 +169,9 @@ export function strategyPool(storage: xdr.ScMapEntry[], asset: string) {
 
 // Paired with the deposit on the same RPC. Its network, time and ledger range
 // are checked together with these reads before calculating exposure.
-export async function readBeans(reader: Reader) {
+export async function readBeans(reader: Reader, owner?: string) {
   const vault = vaults.Beans;
-  const {route, total, idle, amounts, paused} = await allocation(reader, vault);
+  const {route, total, idle, amounts, paused} = await allocation(reader, vault, owner);
   const {ledger, strategy, asset} = route;
   requireData(!ids.includes(strategy) && strategy !== asset, "Unsupported Beans configuration.");
   // TotalSupply lives in the vault instance. instances() rejects an instance
