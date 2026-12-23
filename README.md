@@ -1,42 +1,51 @@
-# PoolTwice
+﻿# PoolTwice
 
-PoolTwice shows Stellar savers when two Earn vaults use the same underlying pool, then calculates a smaller deposit that fits their chosen exposure cap before they sign.
+## 60-second judge walkthrough
 
-Wallets and Earn apps are the integration audience; savers are the users. See [Codex CLI setup](./CODEX-START.md) and the [current build plan](./plan.md).
+Two Earn vaults can put your savings into the same lending pool. PoolTwice checks the proposed deposit against your exposure cap and independently simulates a smaller amount when there’s room. **No wallet or signature is needed for this walkthrough.**
 
-## Windows setup
+1. **0–15 seconds · Simulate.** Open the [main preview](http://localhost:3000/). Keep Meru, 1,000 USDC, an 80% cap and auto-invest on. Click **Simulate 1000 USDC**. If the RPC is unavailable, open the [dated replay](http://localhost:3000/replay/) for the recorded comparison.
+2. **15–30 seconds · Inspect the overlap.** Compare the pool IDs under **How the sample exposure was calculated**. In the recorded run, Beans and Meru both used [Blend Fixed](https://stellar.expert/explorer/public/contract/CAJJZSGMMM3PD7N33TAPHGBUGTB43OC73HVIK2L2G6BNGGGYOSSYBXBD). The illustrative portfolio held 1,000 USDC in Beans, 1,000 USDC cash and zero Meru shares. The cap allowed 1,600 USDC per pool.
+3. **30–45 seconds · Compare the two checks.** Open **Simulation evidence** on both cards. On 23 Dec 2026, 1,000 USDC was **Over cap**. A second, exact 600 USDC simulation was **Within cap**. Live amounts can change. Choose **Use smaller amount** only if offered. This updates the preview and leaves mainnet signing disabled.
+4. **45–60 seconds · Inspect proof.** Open [Receipts](http://localhost:3000/#receipts) and follow the protected Varial ledger link. This is a separate real Testnet XLM deposit. Stop before connecting a wallet.
 
-Install Node.js 24 or newer. Open PowerShell in the PoolTwice folder containing `package.json` and run
+**Offline backup** · [Download the 25-second judge clip](./docs/pooltwice-2026-12-23.webm). It uses browser captures from 23 Dec 2026. The simulation evidence has expired.
 
-```powershell
-node --version
-npm.cmd ci
-npm.cmd run verify
-npm.cmd run dev
+## Demo routes
+
+| Local route | What to try |
+| --- | --- |
+| [`/`](http://localhost:3000/) | Live unsigned mainnet checks. Choose **Example vault · route unavailable** to see **Can’t verify**. |
+| [`/earn/`](http://localhost:3000/earn/) | Try **Check deposit** with the same inputs. The [TypeScript integration guide](./docs/earn-integration.md) covers intent, verdicts, expiry and signing eligibility. |
+| [`/replay/`](http://localhost:3000/replay/) | Recorded, expired mainnet results from 23 Dec 2026. No RPC required. No selection, approval or signing. |
+| [`/#receipts`](http://localhost:3000/#receipts) | Confirmed protected Testnet deposit and earlier receipts. |
+
+The live checks use a public demo account for simulation and illustrative portfolio balances. Evidence expires 60 seconds after the reference ledger closes. Edits invalidate the result. If evidence expires, conflicts or is incomplete, run a fresh check. The recorded comparison is always separate. A passing amount meets the selected in-app cap for that check only.
+
+## Run locally
+
+Tested with **Node.js 24.24.0** and the committed npm lockfile. From the project directory run
+
+```sh
+npm ci
+npm run verify
+npm run dev
 ```
 
-`verify` runs the tests and builds the static export in `out/`. Open the local URL printed by `dev`, usually [http://localhost:3000](http://localhost:3000).
+On Windows PowerShell, use `npm.cmd` if script execution is restricted. The local links above assume port 3000. `npm run verify` runs the tests and production build. The static site is in **`out/`**. Serve that directory over HTTP with directory indexes enabled for `/earn/` and `/replay/`. The live flows need browser access to Stellar RPC. The replay works without that connection.
 
-## 60-second wallet-free walkthrough
+## Confirmed Stellar Testnet deposits
 
-No wallet, account, or signature is required. The mainnet check is read-only. The USDC example uses a fixed illustrative portfolio.
+Three separate deposits into the [DeFindex Testnet vault](https://stellar.expert/explorer/testnet/contract/CCLV4H7WTLJQ7ATLHBBQV2WW3OINF3FOY5XZ7VPHZO7NH3D2ZS4GFSF6). The protected flow checked the connected account’s test XLM and vault shares under its own cap.
 
-1. **0–15 seconds · Refresh the evidence.** Under **Beans and Meru**, click **Refresh mainnet evidence**. Read the verdict and checked-at time. Missing, conflicting, or expired evidence shows **Unknown**. Refresh to check again. Evidence expires 60 seconds after ledger close.
-2. **15–30 seconds · Inspect the routes.** Follow each vault’s strategy and pool links to Stellar Expert. Compare the two pool contract IDs. In the recorded run, both pointed to [Blend Fixed](https://stellar.expert/explorer/public/contract/CAJJZSGMMM3PD7N33TAPHGBUGTB43OC73HVIK2L2G6BNGGGYOSSYBXBD), so the verdict was **Both share a pool**. Both allocations came from [ledger 66,081,169](https://stellar.expert/explorer/public/ledger/66081169) and the route snapshot came from [ledger 66,081,170](https://stellar.expert/explorer/public/ledger/66081170). A fresh check will show its own ledger numbers.
-3. **30–45 seconds · See why 1,000 USDC exceeds the cap.** In **Preview a deposit**, keep Meru selected, auto-invest on, and the cap at **80%**. The example starts with 1,000 USDC in Beans and 1,000 USDC in cash. Investing all the cash through Meru puts 2,000 of 2,000 USDC in the shared pool. Exposure rises from 50% to **100%**, so the preview shows **Over cap**.
-4. **45–60 seconds · Resize to 600 USDC.** The cap allows 80% × 2,000 = 1,600 USDC in the pool. Beans already accounts for 1,000 USDC, leaving **600 USDC** of room. Click **Use 600 USDC**. Exposure reaches **80%** with 400 USDC left in cash. **Within cap** applies only to this illustration. Stop here without signing.
-
-## Separate Stellar Testnet receipts
-
-Each receipt records a separate **0.06 test XLM** deposit into a [DeFindex testnet vault](https://stellar.expert/explorer/testnet/contract/CCLV4H7WTLJQ7ATLHBBQV2WW3OINF3FOY5XZ7VPHZO7NH3D2ZS4GFSF6). Neither transaction deposited USDC into Beans or Meru. Both receipts can be inspected without a wallet.
-
-| Signer | Testnet ledger | Receipt |
+| Run | Test XLM deposited | Ledger and receipt |
 | --- | ---: | --- |
-| Varial browser wallet | 6,331,490 | [Browser-signed deposit](https://stellar.expert/explorer/testnet/tx/39e356a004771d5242ea9b70a79fc1832eef666582df272409425698093d054b) |
-| Temporary Node SDK signer | 6,330,666 | [Older SDK deposit](https://stellar.expert/explorer/testnet/tx/053b414cfc4004bd846e215c9328ad9fa51434582f7c8e0f875bdde819af78da) shown under **Recorded testnet proof** in the app |
+| Protected Varial browser deposit · charged fee 0.0029841 test XLM | 0.0401186 | [6,400,913](https://stellar.expert/explorer/testnet/tx/bd245e91347d20f11bb2fa26ab0579e8f4ffcf8b77a6dcf48a80069202a30985) |
+| Earlier Varial browser demo | 0.06 | [6,331,490](https://stellar.expert/explorer/testnet/tx/39e356a004771d5242ea9b70a79fc1832eef666582df272409425698093d054b) |
+| Earlier temporary Node SDK signer | 0.06 | [6,330,666](https://stellar.expert/explorer/testnet/tx/053b414cfc4004bd846e215c9328ad9fa51434582f7c8e0f875bdde819af78da) |
 
-The optional integration script `node scripts/testnet-smoke.mjs` creates a temporary funded testnet wallet and submits a new 0.06 test XLM deposit. It checks the exact transfer and persists no secret. Skip it for this walkthrough and offline CI.
+The optional `scripts/testnet-smoke.mjs` sends a new Testnet transaction. It is excluded from verification and the walkthrough. See the [build plan](./plan.md) for dated evidence and remaining release work.
 
-## Scope
+## License
 
-The preview uses a deterministic illustration, not full live portfolio discovery or a general risk assessment. No mainnet writes, private key collection, wallet partnership, or production adoption is claimed.
+PoolTwice is released under the [MIT License](./LICENSE). Copyright (c) 2026 abdraufdele.

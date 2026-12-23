@@ -65,11 +65,14 @@ export function evaluateHoldings(beans: Funds, meru: Funds, amount: bigint, mint
   const target = minted * post.invested;
   const before = ceil(source, beans.supply);
   const destination = ceil(target, post.supply);
-  const after = shared
-    ? ceil(source * post.supply + target * beans.supply, beans.supply * post.supply)
-    : before;
+  const combined = source * post.supply + target * beans.supply;
+  const denominator = beans.supply * post.supply;
+  const after = shared ? ceil(combined, denominator) : before;
   const budget = capBudget(cap);
-  const over = after > budget || (!shared && destination > budget);
+  // Compare the exact ownership ratios. Rounding is only for display and sizing.
+  const exceeds = (n: bigint, d: bigint) => n * BPS > cap * TOTAL * d;
+  const over = shared ? exceeds(combined, denominator)
+    : exceeds(source, beans.supply) || exceeds(target, post.supply);
   // Budget every candidate unit as exposed. Never scale a simulated route.
   const room = budget - (shared ? before : 0n);
   const candidate = over && before <= budget && room > 0n && room < amount ? room : null;

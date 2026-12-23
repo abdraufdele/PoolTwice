@@ -67,7 +67,7 @@ function checkAllocation(retval: xdr.ScVal, intent: Intent, before: ReturnType<t
   return shares;
 }
 
-function contractEvents(events: xdr.DiagnosticEvent[]) {
+export function contractEvents(events: xdr.DiagnosticEvent[]) {
   const remaining = events.filter(e => e.event.type.name === "contract");
   requireData(remaining.every(e => e.inSuccessfulContractCall && e.event.contractId),
     "A simulated contract call failed.");
@@ -87,7 +87,7 @@ function contractEvents(events: xdr.DiagnosticEvent[]) {
   return {take, transfer, remaining};
 }
 
-function invocation(op: xdr.Operation) {
+export function invocation(op: xdr.Operation) {
   requireData(op.body.type === "invokeHostFunction");
   const fn = op.body.invokeHostFunctionOp.hostFunction;
   requireData(fn.type === "hostFunctionTypeInvokeContract");
