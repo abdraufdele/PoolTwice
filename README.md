@@ -4,12 +4,12 @@
 
 Two Earn vaults can put your savings into the same lending pool. PoolTwice checks the proposed deposit against your exposure cap and independently simulates a smaller amount when there’s room. **No wallet or signature is needed for this walkthrough.**
 
-1. **0–15 seconds · Simulate.** Open the [main preview](http://localhost:3000/). Keep Meru, 1,000 USDC, an 80% cap and auto-invest on. Click **Try an example**, then **Check 1000 USDC**. If the RPC is unavailable, open the [dated replay](http://localhost:3000/replay/) for the recorded comparison.
+1. **0–15 seconds · Simulate.** Open the [main preview](https://pooltwice.netlify.app/). Keep Meru, 1,000 USDC, an 80% cap and auto-invest on. Click **Try an example**, then **Check 1000 USDC**. If the RPC is unavailable, open the [dated replay](https://pooltwice.netlify.app/replay/) for the recorded comparison.
 2. **15–30 seconds · Inspect the overlap.** Read the shared-pool diagram and before/after percentage. Open **View proof and compare both checks** to inspect pool IDs and exact calculations. In the recorded run, Beans and Meru both used [Blend Fixed](https://stellar.expert/explorer/public/contract/CAJJZSGMMM3PD7N33TAPHGBUGTB43OC73HVIK2L2G6BNGGGYOSSYBXBD). The illustrative portfolio held 1,000 USDC in Beans, 1,000 USDC cash and zero Meru shares. The cap allowed 1,600 USDC per pool.
 3. **30–45 seconds · Compare the two checks.** The result offers a smaller amount only after its own check passes. Open **View proof and compare both checks**, then **Simulation evidence** on both cards. On 23 Dec 2026, 1,000 USDC was **Over cap**. A second, exact 600 USDC simulation was **Within cap**. Live amounts can change. Choose **Use smaller amount** only if offered. This updates the preview and leaves mainnet signing disabled.
-4. **45–60 seconds · Inspect proof.** Open [Receipts](http://localhost:3000/#receipts) and follow the protected Varial ledger link. This is a separate real Testnet XLM deposit. Stop before connecting a wallet.
+4. **45–60 seconds · Inspect proof.** Open [Receipts](https://pooltwice.netlify.app/#receipts) and follow the protected Varial ledger link. This is a separate real Testnet XLM deposit. Stop before connecting a wallet.
 
-**Actual public-account check (additional judge proof).** Open [the account preview](http://localhost:3000/#account), enter the public demo address `GB5YZBYYL2SQIBPF25H3MLSM3CKIHMVNC25FFIMFYXPE3ADTBOW4QPG3`, 1,000 USDC and 2% cap; keep auto-invest on. On Dec 23, 2026, the live browser returned Over cap at ≈3.86%, and independently verified 519.4318817 USDC Within cap. A second anonymous public vault-holder example included existing Meru shares and independently verified 0.2751057 USDC instead of 0.5 USDC at a 92% cap. See [recorded proof](http://localhost:3000/replay/) for exact snapshots and ledgers. Fresh results may differ. Neither historical candidate is selectable or signable.
+**Actual public-account check (additional judge proof).** Open [the account preview](https://pooltwice.netlify.app/#account), enter the public demo address `GB5YZBYYL2SQIBPF25H3MLSM3CKIHMVNC25FFIMFYXPE3ADTBOW4QPG3`, 1,000 USDC and 2% cap; keep auto-invest on. On Dec 23, 2026, the live browser returned Over cap at ≈3.86%, and independently verified 519.4318817 USDC Within cap. A second anonymous public vault-holder example included existing Meru shares and independently verified 0.2751057 USDC instead of 0.5 USDC at a 92% cap. See [recorded proof](https://pooltwice.netlify.app/replay/) for exact snapshots and ledgers. Fresh results may differ. Neither historical candidate is selectable or signable.
 
 **Offline backup** · [Download the 25-second judge clip](./docs/pooltwice-2026-12-23.webm). It uses browser captures from 23 Dec 2026. The simulation evidence has expired.
 
@@ -18,12 +18,12 @@ Two Earn vaults can put your savings into the same lending pool. PoolTwice check
 **Public-account preview:** the homepage and Earn example also include a read-only account check at `#account`. Enter a public G-address, never a secret key. Its bounded scope is actual available USDC and known Beans/Meru share positions; unsupported assets and vaults are not covered. The illustrative sample remains separate. Both mainnet previews have signing disabled and return Can’t verify for missing, stale or conflicting data.
 
 
-| Local route | What to try |
+| Live route | What to try |
 | --- | --- |
-| [`/`](http://localhost:3000/) | Live unsigned mainnet checks. In **Change example settings**, choose **Example vault · route unavailable** to see **Can’t verify**. |
-| [`/earn/`](http://localhost:3000/earn/) | Try **Check deposit** with the same inputs. The [TypeScript integration guide](./docs/earn-integration.md) covers intent, verdicts, expiry and signing eligibility. |
-| [`/replay/`](http://localhost:3000/replay/) | Recorded, expired mainnet results from 23 Dec 2026: two actual-account examples and the earlier illustrative check. No RPC required. No selection, approval or signing. |
-| [`/#receipts`](http://localhost:3000/#receipts) | Confirmed protected Testnet deposit and earlier receipts. |
+| [`/`](https://pooltwice.netlify.app/) | Live unsigned mainnet checks. In **Change example settings**, choose **Example vault · route unavailable** to see **Can’t verify**. |
+| [`/earn/`](https://pooltwice.netlify.app/earn/) | Try **Check deposit** with the same inputs. The [TypeScript integration guide](./docs/earn-integration.md) covers intent, verdicts, expiry and signing eligibility. |
+| [`/replay/`](https://pooltwice.netlify.app/replay/) | Recorded, expired mainnet results from 23 Dec 2026: two actual-account examples and the earlier illustrative check. No RPC required. No selection, approval or signing. |
+| [`/#receipts`](https://pooltwice.netlify.app/#receipts) | Confirmed protected Testnet deposit and earlier receipts. |
 
 The illustrative checks use a public demo account for simulation and sample portfolio balances. The actual-account checks use the entered public address and measured supported positions. Evidence expires 60 seconds after the reference ledger closes. Edits invalidate the result. If actual-account evidence expires, its last verified cards remain clearly historical, without an eligible amount or selection control. If evidence expires, conflicts or is incomplete, run a fresh check. The recorded comparison is always separate. A passing amount meets the selected in-app cap for that check only.
 
@@ -37,7 +37,7 @@ npm run verify
 npm run dev
 ```
 
-On Windows PowerShell, use `npm.cmd` if script execution is restricted. The local links above assume port 3000. `npm run verify` runs the tests and production build. The static site is in **`out/`**. Serve that directory over HTTP with directory indexes enabled for `/earn/` and `/replay/`. The live flows need browser access to Stellar RPC. The replay works without that connection.
+On Windows PowerShell, use `npm.cmd` if script execution is restricted. For local development, open http://localhost:3000/. `npm run verify` runs the tests and production build. The static site is in **`out/`**. Serve that directory over HTTP with directory indexes enabled for `/earn/` and `/replay/`. The live flows need browser access to Stellar RPC. The replay works without that connection.
 
 ## Confirmed Stellar Testnet deposits
 
