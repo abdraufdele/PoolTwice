@@ -96,3 +96,28 @@ test("expired account proof stays display-only while active authority is revoked
  assert.equal(expiredAccountEvidence(expired),undefined);
  api.clear();assert.equal(api.review(chosen.intent).verdict,"unknown");
 });
+
+test("actual account temporal retry replaces both snapshots and retains the exact account", async ()=>{
+ const calls=[];
+ const api=new AccountProtection(async intent=>{
+   calls.push(intent);
+   const e=evidence(intent,100+calls.length);
+   if(calls.length===2)e.portfolio.beans.ownedLedger+=3;
+   return e;
+ });
+ const result=await api.check(base);
+ assert.deepEqual(calls.map(i=>[i.account,i.amount]),[[demoAccount,full],[demoAccount,smaller],[demoAccount,full],[demoAccount,smaller]]);
+ assert.equal(result.original.evidence.deposit.ledger,103);
+ assert.equal(result.revised.evidence.deposit.ledger,104);
+ assert.equal(result.canUseSmaller,true);
+ assert.equal(api.useSmaller(result,base).eligibleAmount,smaller);
+});
+test("actual account persistent temporal failure stays unknown after three attempts",async()=>{
+ let calls=0;
+ const api=new AccountProtection(async intent=>{
+   calls++; const e=evidence(intent);e.deposit.configLedger+=4;return e;
+ });
+ const result=await api.check(base);
+ assert.equal(calls,3);assert.equal(result.verdict,"unknown");
+ assert.equal(result.canUseSmaller,false);assert.equal(result.eligibleAmount,null);assert.equal(result.canSign,false);
+});

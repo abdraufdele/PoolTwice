@@ -237,3 +237,53 @@ details p {font-size:13px}
 .historical-evidence {margin-top:18px}
 .historical-evidence .route-diagram {border-style:dashed}
 .historical-evidence .bar-fill {opacity:.72}
+
+/* Customer-first introduction and progressive disclosure. */
+.customer-hero {padding:36px 0 32px;grid-template-columns:1.08fr .92fr;gap:34px}
+.customer-hero h1 {font-size:clamp(40px,4.6vw,63px);margin:12px 0 18px}
+.customer-hero>div:first-child>p:not(.eyebrow):not(.customer-trust) {font-size:18px;line-height:1.6;margin:0;color:var(--muted)}
+.customer-hero>div:first-child>.eyebrow {font-size:11px;color:var(--accent);font-weight:750}
+.hero-actions {display:flex;flex-wrap:wrap;gap:10px;margin:22px 0 12px}
+.customer-hero>div:first-child>.customer-trust {font-size:12px;color:var(--muted)}
+.story-card {border:1px solid #3d5d56;border-radius:20px;padding:22px;background:linear-gradient(155deg,#16332e,var(--panel-deep) 67%)}
+.story-top {display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:13px}
+.story-card h2 {font-size:21px}
+.story-flow {display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.story-source,.story-destination {border:1px solid #45606d;border-radius:11px;padding:12px;background:var(--surface);text-align:center}
+.story-source b,.story-destination b {display:block;font-size:17px}
+.story-source span,.story-destination span {font-size:12px;color:var(--muted);display:block;line-height:1.35;margin-top:4px}
+.story-connector {grid-column:1/-1;width:100%;height:35px;color:var(--accent);margin:-10px 0}
+.story-destination {grid-column:1/-1;background:#17382f;border-color:#477267;color:var(--accent-strong)}
+.story-impact {display:flex;align-items:center;gap:16px;margin:16px 0 9px}
+.story-impact strong {font-size:clamp(23px,3vw,33px);font-weight:800;color:var(--amber);letter-spacing:-.05em;white-space:nowrap}
+.story-impact span {font-size:12px;line-height:1.4;color:var(--muted)}
+.story-card>p {margin-bottom:0}
+.customer-section {scroll-margin-top:18px}
+.customer-section .section-heading {margin-bottom:12px}
+.customer-section + .workspace .decision-card,.customer-account .decision-card {min-height:0}
+.proof-disclosure {border:1px solid var(--line);border-radius:13px;padding:8px 18px;margin-top:18px;background:var(--panel-deep)}
+.proof-disclosure>summary {padding:10px 0;min-height:36px}
+.advanced-options {margin:10px 0;padding-top:0}
+.advanced-options>summary {font-size:12px;min-height:30px;color:var(--muted)}
+.customer-hide {display:none!important}
+@media(max-width:690px) {
+  .customer-hero {display:block;padding:22px 0 23px}
+  .customer-hero h1 {font-size:clamp(36px,9.3vw,50px);margin:10px 0 14px}
+  .customer-hero>div:first-child>p:not(.eyebrow):not(.customer-trust) {font-size:15px}
+  .hero-actions {margin:16px 0 10px;flex-wrap:nowrap;gap:8px}
+  .hero-actions>a {flex:1;padding:10px 9px;font-size:14px}
+  .story-card {padding:15px;margin-top:17px}
+  .story-card h2 {font-size:18px}
+  .story-source,.story-destination {padding:9px 6px}
+  .story-source b,.story-destination b {font-size:15px}
+  .story-impact {margin:11px 0 8px;gap:9px}
+  .story-impact span {font-size:11px}
+  .proof-disclosure {padding:6px 12px}
+}
+
+.wallet-connect-box {border:1px solid #3a5e55;background:#142d29;border-radius:12px;padding:11px;margin:10px 0 14px}
+.wallet-connect-box .primary-action {margin:0 0 8px}
+.wallet-connect-box p:last-child {margin-bottom:0}
+.wallet-connected {display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:8px}
+.wallet-connected strong {font-size:13px;color:var(--muted)}
+.wallet-connect-box .button-link.secondary {min-height:36px;padding:7px 12px;margin-bottom:8px}

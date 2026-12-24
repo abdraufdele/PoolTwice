@@ -1,3 +1,4 @@
+import {isTemporalRetry, retryFresh} from "./fresh-check.ts";
 import {BPS, CASH, SAVINGS} from "./decision.ts";
 import {intentFor} from "./deposit.ts";
 import {vaults} from "./mainnet.ts";
@@ -96,15 +97,21 @@ export class ProtectionSession<T> {
   }
 
   protected async pair<E>(amount: bigint, simulate: (amount: bigint) => Promise<E>,
-      candidate: (original: E) => bigint | null, finish: (original: E, revised?: E) => T) {
+      candidate: (original: E) => bigint | null, finish: (original: E, revised?: E) => T,
+      shouldRetry: (value: T) => boolean = () => false) {
     this.clear();
     const generation = this.generation;
-    const original = await simulate(amount);
-    if (generation !== this.generation) return;
-    const smaller = candidate(original);
-    const revised = smaller !== null && smaller > 0n && smaller < amount ? await simulate(smaller) : undefined;
-    if (generation !== this.generation) return;
-    this.current = finish(original, revised);
+    const current = () => generation === this.generation;
+    const result = await retryFresh(async () => {
+      const original = await simulate(amount);
+      if (!current()) return;
+      const smaller = candidate(original);
+      const revised = smaller !== null && smaller > 0n && smaller < amount ? await simulate(smaller) : undefined;
+      if (!current()) return;
+      return finish(original, revised);
+    }, shouldRetry, current);
+    if (!current() || result === undefined) return;
+    this.current = result;
     return this.current;
   }
 }
@@ -124,7 +131,10 @@ export class ProtectionFlow extends ProtectionSession<Check> {
     return this.pair(amount, n => simulateExact(simulate, n, invest), original => {
       const decision = evaluatePortfolio(original, amount, invest, cap);
       return decision.status === "over" ? decision.candidate : null;
-    }, (original, revised) => Object.freeze({intent: snapshot, original, revised, selected: false}));
+    }, (original, revised) => Object.freeze({intent: snapshot, original, revised, selected: false}), attempt => {
+      const pair = review(attempt, snapshot);
+      return [pair?.first.decision, pair?.second?.decision].some(d => d?.status === "unknown" && isTemporalRetry(d.reason));
+    });
   }
 
   useSmaller(check: Check, intent: Intent) {

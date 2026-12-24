@@ -1,3 +1,4 @@
+import {isTemporalRetry,retryFresh} from "./fresh-check.ts";
 import {Networks,StrKey} from "@stellar/stellar-sdk";
 import {BPS} from "./decision.ts";
 import {usdcId, type DepositEvidence} from "./deposit.ts";
@@ -103,13 +104,23 @@ export class AccountProtection {
   async check(intent:AccountIntent):Promise<AccountEarnResult|undefined>{
     this.clear(); if(!validAccountIntent(intent)) return unknown("Enter a valid public Stellar account, positive USDC amount and cap.");
     const input=accountIntent(intent.account,intent.amount,intent.invest,intent.cap), generation=this.#generation;
-    const original=await this.#safe(input);
-    if(generation!==this.#generation)return;
-    const first=evaluateAccountEvidence(original,input);
-    const candidate=first.status==="over"?first.candidate:null;
-    const revised=candidate!==null?await this.#safe(accountIntent(input.account,candidate,input.invest,input.cap)):undefined;
-    if(generation!==this.#generation)return;
-    return this.#report({intent:input,original,revised,selected:false},input);
+    const current=()=>generation===this.#generation;
+    const check=await retryFresh(async()=>{
+      const original=await this.#safe(input);
+      if(!current())return;
+      const first=evaluateAccountEvidence(original,input);
+      const candidate=first.status==="over"?first.candidate:null;
+      const revised=candidate!==null?await this.#safe(accountIntent(input.account,candidate,input.invest,input.cap)):undefined;
+      if(!current())return;
+      return {intent:input,original,revised,selected:false};
+    },attempt=>{
+      const first=evaluateAccountEvidence(attempt.original,input);
+      const candidate=first.status==="over"?first.candidate:null;
+      const second=candidate!==null&&attempt.revised?evaluateAccountEvidence(attempt.revised,accountIntent(input.account,candidate,input.invest,input.cap)):undefined;
+      return [first,second].some(d=>d?.status==="unknown"&&isTemporalRetry(d.reason));
+    },current);
+    if(!current()||!check)return;
+    return this.#report(check,input);
   }
   review(intent:AccountIntent):AccountEarnResult {
     if(!this.#current)return unknown("Run a fresh check for this deposit.");

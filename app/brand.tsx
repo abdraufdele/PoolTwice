@@ -13,10 +13,11 @@ export function SiteHeader({active}: {active: "check" | "earn" | "replay"}) {
   return <header className="site-header">
     <a className="brand" href="/" aria-label="PoolTwice home"><BrandMark/><span>Pool<span className="brand-accent">Twice</span></span></a>
     <nav className="site-nav" aria-label="Main navigation">
-      <a href="/" aria-current={active === "check" ? "page" : undefined}>Deposit check</a>
+      <a href="/" aria-current={active === "check" ? "page" : undefined}>Home</a>
+      {active==="check" && <a href="/#account">My savings</a>}
       <a href="/earn/" aria-current={active === "earn" ? "page" : undefined}>For developers</a>
       <a href="/replay/" aria-current={active === "replay" ? "page" : undefined}>Proof &amp; replay</a>
-      <a className="nav-source" href="https://github.com/abdraufdele/PoolTwice" target="_blank" rel="noopener noreferrer">GitHub</a>
+      <a className="nav-source customer-hide" href="https://github.com/abdraufdele/PoolTwice" target="_blank" rel="noopener noreferrer">GitHub</a>
     </nav>
   </header>;
 }
@@ -32,40 +33,40 @@ export function SiteFooter() {
 
 export function SamplePortfolio() {
   return <section className="portfolio" aria-label="Illustrative portfolio">
-    <div className="portfolio-heading"><span>Sample portfolio</span><span className="sample-pill">Illustrative</span></div>
+    <div className="portfolio-heading"><span>Example savings</span><span className="sample-pill">Example</span></div>
     <div className="portfolio-balance"><strong>2,000 <span>USDC</span></strong><span className="muted">total</span></div>
     <div className="portfolio-track" role="img" aria-label="1,000 USDC in Beans and 1,000 USDC in cash"><span/><span/></div>
     <div className="portfolio-items">
       <span><i className="legend-beans"/> Beans <strong>1,000</strong></span>
       <span><i className="legend-cash"/> Cash <strong>1,000</strong></span>
     </div>
-    <p className="muted tiny">No existing Meru shares. These are not wallet balances.</p>
+    <p className="muted tiny">Example balances, not your own money.</p>
   </section>;
 }
 
 function short(id: string) { return id.slice(0, 6) + "…" + id.slice(-5); }
 const blendFixed = "CAJJZSGMMM3PD7N33TAPHGBUGTB43OC73HVIK2L2G6BNGGGYOSSYBXBD";
-function PoolLink({id}: {id: string}) {
+function PoolLink({id,simple=false}: {id: string;simple?:boolean}) {
   return <a className="diagram-pool" href={"https://stellar.expert/explorer/public/contract/" + id}
-    title={id} target="_blank" rel="noopener noreferrer"><span>{id === blendFixed ? "Blend Fixed" : "Lending pool"}</span><small>{short(id)}</small></a>;
+    title={id} target="_blank" rel="noopener noreferrer"><span>{id === blendFixed ? "Blend Fixed" : "Lending pool"}</span>{!simple && <small>{short(id)}</small>}</a>;
 }
 
-export function RouteDiagram({beans, meru, shared, historical=false}: {beans?: string; meru?: string; shared?: boolean; historical?:boolean}) {
+export function RouteDiagram({beans, meru, shared, historical=false, simple=false}: {beans?: string; meru?: string; shared?: boolean; historical?:boolean;simple?:boolean}) {
   const verified = !!beans && !!meru && shared !== undefined;
   if (verified && !shared) return <div className="route-diagram distinct-routes">
-    <p className="diagram-label">{historical?"Separate pool routes at check time":"Verified separate pool routes"}</p>
-    <div className="distinct-row"><span className="diagram-vault">Beans</span><span aria-hidden="true">→</span><PoolLink id={beans}/></div>
-    <div className="distinct-row"><span className="diagram-vault">Meru</span><span aria-hidden="true">→</span><PoolLink id={meru}/></div>
+    <p className="diagram-label">{historical?"Separate pool routes at check time":simple?"Separate lending pools":"Verified separate pool routes"}</p>
+    <div className="distinct-row"><span className="diagram-vault">Beans</span><span aria-hidden="true">→</span><PoolLink id={beans} simple={simple}/></div>
+    <div className="distinct-row"><span className="diagram-vault">Meru</span><span aria-hidden="true">→</span><PoolLink id={meru} simple={simple}/></div>
   </div>;
   return <div className={"route-diagram " + (verified ? "verified-route" : "illustration-route")}>
-    <p className="diagram-label">{verified ? (historical?"Shared pool at check time":"Verified shared pool") : "Illustration · actual route pending"}</p>
+    <p className="diagram-label">{verified ? (historical?"Shared pool at check time":simple?"Both apps use the same lending pool":"Verified shared pool") : simple?"Possible shared destination":"Illustration · actual route pending"}</p>
     <div className="route-graph">
       <div className="route-sources"><span className="diagram-vault">Beans</span><span className="diagram-vault">Meru</span></div>
       <svg className="route-lines" aria-hidden="true" viewBox="0 0 88 100" preserveAspectRatio="none">
         <path d="M0 25H18Q35 25 35 42V50H82M0 75H18Q35 75 35 58V50" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>
         <path d="m76 44 6 6-6 6" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>
       </svg>
-      {verified ? <PoolLink id={beans}/> : <span className="diagram-pool pending-pool">Possible shared pool<small>Run a check to verify</small></span>}
+      {verified ? <PoolLink id={beans} simple={simple}/> : <span className="diagram-pool pending-pool">Possible shared pool<small>Run a check to verify</small></span>}
     </div>
   </div>;
 }
@@ -74,12 +75,12 @@ function ratio(value: bigint, total: bigint) {
   if (total <= 0n || value <= 0n) return 0;
   return Number(value >= total ? 10000n : value * 10000n / total) / 100;
 }
-export function ExposureBars({before, after, total, cap, pass, beforeLabel, afterLabel}: {
-  before: bigint; after: bigint; total: bigint; cap: bigint; pass: boolean; beforeLabel: string; afterLabel: string;
+export function ExposureBars({before, after, total, cap, pass, beforeLabel, afterLabel, simple=false}: {
+  before: bigint; after: bigint; total: bigint; cap: bigint; pass: boolean; beforeLabel: string; afterLabel: string; simple?:boolean;
 }) {
   const capValue = ratio(cap, total);
   return <div className="exposure-bars">
-    <div className="bar-caption"><span>Pool exposure</span><span>Cap <strong>{capValue}%</strong></span></div>
+    <div className="bar-caption"><span>{simple?"Savings in one pool":"Pool exposure"}</span><span>{simple?"Your limit":"Cap"} <strong>{capValue}%</strong></span></div>
     {([{label:"Before", value:before, text:beforeLabel, style:"before"}, {label:"After", value:after, text:afterLabel, style:pass ? "within" : "over"}]).map(row =>
       <div className="bar-row" key={row.label}>
         <div className="bar-caption"><span>{row.label}</span><strong>{row.text}</strong></div>
@@ -88,7 +89,7 @@ export function ExposureBars({before, after, total, cap, pass, beforeLabel, afte
           <span className="cap-marker" style={{left: capValue + "%"}}/>
         </div>
       </div>)}
-    <p className="tiny muted">Bars are rounded for display; verdicts use exact integer ratios.</p>
+    {!simple && <p className="tiny muted">Bars are rounded for display; verdicts use exact integer ratios.</p>}
   </div>;
 }
 

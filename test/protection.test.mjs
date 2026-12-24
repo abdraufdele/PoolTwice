@@ -252,3 +252,55 @@ test("delayed original and candidate responses cannot revive an edited or supers
     assert.equal(flow.selectedAmount(current, revised), smaller);
   }
 });
+
+test("temporal inconsistency retries the complete original and resize, not earlier evidence", async () => {
+  const flow = new ProtectionFlow();
+  const calls = [];
+  const run = await flow.check(original, async (amount, invest) => {
+    calls.push(amount);
+    const e = evidence(amount, invest, 100 + calls.length);
+    if (calls.length === 2) e.deposit.configLedger += 3;
+    return e;
+  });
+  assert.deepEqual(calls, [full, smaller, full, smaller]);
+  assert.equal(run.original.deposit.ledger, 103);
+  assert.equal(run.revised.deposit.ledger, 104);
+  assert.equal(review(run, original).canUse, true);
+  assert.equal(flow.selectedAmount(flow.useSmaller(run, original), revised), smaller);
+});
+
+test("persistent ledger disagreement stops after three attempts and fails closed", async () => {
+  const flow = new ProtectionFlow();
+  let calls = 0;
+  const run = await flow.check(original, async (amount, invest) => {
+    calls++;
+    return {deposit:{status:"Unknown", intent:intentFor(amount,invest), checkedAt:Date.now(), reason:"Ledger readings disagree. Simulate again."}};
+  });
+  assert.equal(calls, 3);
+  assert.equal(review(run, original).first.decision.status, "unknown");
+  assert.equal(flow.selectedAmount(run, original), null);
+});
+
+test("clearing a request during a retry cannot revive it or start another attempt", async () => {
+  const flow = new ProtectionFlow();
+  let calls=0;
+  const started=Promise.withResolvers(), release=Promise.withResolvers();
+  const pending=flow.check(original, async(amount,invest)=>{
+    calls++;
+    if(calls===2){started.resolve();await release.promise;}
+    return {deposit:{status:"Unknown",intent:intentFor(amount,invest),checkedAt:Date.now(),reason:"Ledger readings disagree. Simulate again."}};
+  });
+  await started.promise;flow.clear();release.resolve();
+  assert.equal(await pending,undefined);
+  assert.equal(calls,2);
+});
+
+test("non-temporal failures do not retry",async()=>{
+  let calls=0;
+  const flow=new ProtectionFlow();
+  const run=await flow.check(original,async(amount,invest)=>{
+    calls++;return {deposit:{status:"Unknown",intent:intentFor(amount,invest),checkedAt:Date.now(),reason:"Insufficient available USDC after selling liabilities."}};
+  });
+  assert.equal(calls,1);
+  assert.equal(review(run,original).canUse,false);
+});

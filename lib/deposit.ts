@@ -197,7 +197,8 @@ export async function simulateDeposit(amount: bigint, reader: DepositReader = ma
     const config = await instances(reader, [vault, strategy], ledger);
     requireData([account.ledger, head.latestLedger, ledger, config.ledger].every(n => Number.isSafeInteger(n) && n > 0) &&
       Math.max(account.ledger, head.latestLedger) <= ledger && ledger <= config.ledger &&
-      config.ledger - Math.min(account.ledger, head.latestLedger) <= 2, "Ledger readings disagree. Simulate again.");
+      config.ledger - Math.min(account.ledger, head.latestLedger) <= 2,
+      `Ledger readings disagree. Simulate again. Read ledgers: account ${account.ledger}, reference ${head.latestLedger}, simulation ${ledger}, config ${config.ledger}.`);
     checkVault(config.storage(vault), before.route, before.paused);
     if (accountId !== undefined) requireData(integer(field(config.storage(vault), "TotalSupply")) === supply,
       "Meru share supply disagrees with the simulation.");

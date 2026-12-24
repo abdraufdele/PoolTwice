@@ -30,6 +30,23 @@
 
 See [strategy](./docs/strategy.md) for sources, rubric, acceptance criteria and concise implementation prompts. Each milestone ends with focused tests, an actual entry-point check and one final `npm run verify`; record evidence, commit a checkpoint if asked, and stop before the next milestone. **Do not spend the available days on a perfect framework or restart the project.**
 
+## P9 customer-first UX refinement — 2026-12-24
+
+- Preserve the tested `c7cb6cc` engine and existing public-account, sample, replay, developer and Testnet flows. The customer homepage now opens with the shared-pool problem in plain language, an explicitly illustrative visual example, and two direct actions. Advanced settings, detailed calculation evidence and the Testnet environment are collapsed; the existing receipt and Testnet deep links reveal the proof.
+- Tested locally from the exported site: all 116 tests and production build passed, desktop and mobile layout, both check actions failing closed when live RPC was unavailable, direct receipt/Testnet anchors, Earn and replay. No fresh successful Mainnet check or external trial is claimed for this UX revision. Confirm the actual browser's fresh live result before deploying.
+- No calculation, signing, account evidence or dependency changes. Public deployment, independent trials and submission remain pending.
+
+## P9 live-read reliability — 2026-12-24
+
+- The local browser twice returned “Ledger readings disagree.” The protection flow now starts up to three complete fresh attempts for temporal ledger mismatch/stale evidence, with no new attempt after a 25-second start budget. It discards every abandoned original/revised pair, preserves the two-ledger consistency and freshness gates, and never retries semantic failures or changed account positions. Superseded generations cannot publish or start further reads. Mainnet remains unsigned/read-only.
+- 122 tests and production build pass, including retry recovery, exhaustion, intent cancellation, and real-account pair replacement. A live SDK check on Dec 24 returned 1,000 USDC over the illustrative 80% cap (ledger 66,164,499) and independently verified 600 USDC (ledger 66,164,500). The real public Meru holder's 0.5 USDC at 92% cap independently verified 0.2751056 USDC (ledgers 66,164,500–501). These are dated simulations, not current approvals or deposits. The sample amount was selected in the read-only SDK session; no transaction was signed or sent.
+- Verify the refreshed local browser before public release. Independent real-world trials remain outstanding.
+
+## P9 optional Mainnet wallet connection — 2026-12-24
+
+- The homepage and Earn account checker now offer optional Varial (Freighter-compatible) connection using only the public G-address. The user can still enter any public account manually; no secret key, transaction signature, auth-entry signature, or submission is requested. Verify Mainnet and the matched account after access, before and after each live check, and before using a smaller amount. Wallet changes, read errors, disconnection, or edits clear active evidence; the separate Testnet wallet flow is unchanged.
+- 127 automated tests and the static build passed. Browser smoke verified missing-extension handling, manual-input fallback, direct Earn and Testnet links, mobile layout. The cloud browser has no actual Varial extension and live browser RPC was unavailable; actual wallet connection and successful live check must be exercised on the user's laptop. No Mainnet writes or customer adoption claimed.
+
 ## P6–P8 implementation checkpoint — 2026-12-23
 
 - **P6:** MVP branding and desktop/mobile layout delivered on the af2cf67 release. The existing illustrative, Earn, replay and separate Testnet functionality is preserved. The user's partial edits generalized the deposit source and ownership getters; they are the baseline for the account implementation below.
