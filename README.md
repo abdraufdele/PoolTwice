@@ -1,4 +1,4 @@
-<img src="app/icon.svg" alt="PoolTwice logo" width="64" height="64" />
+﻿<img src="app/icon.svg" alt="PoolTwice logo" width="64" height="64" />
 
 # PoolTwice
 
@@ -8,9 +8,13 @@ PoolTwice is a pre-deposit concentration checker for Stellar savers and Earn pro
 
 It turns an otherwise invisible dependency into a decision **before the user signs**.
 
-[**Live app**](https://pooltwice.netlify.app/) · [Try an example](https://pooltwice.netlify.app/#example) · [Check an account](https://pooltwice.netlify.app/#account) · [Developer demo](https://pooltwice.netlify.app/earn/) · [Recorded proof](https://pooltwice.netlify.app/replay/) · [Testnet receipts](https://pooltwice.netlify.app/#receipts)
+[**Live app**](https://pooltwice.netlify.app/) Â· [Try an example](https://pooltwice.netlify.app/#example) Â· [Check an account](https://pooltwice.netlify.app/#account) Â· [Developer demo](https://pooltwice.netlify.app/earn/) Â· [Recorded proof](https://pooltwice.netlify.app/replay/) Â· [Testnet receipts](https://pooltwice.netlify.app/#receipts)
 
-**Stellar Hacks: Full Orbit · Live Mainnet read-only checks · Confirmed Testnet execution · 127 automated tests passed · MIT**
+**Stellar Hacks: Full Orbit Â· Live Mainnet read-only checks Â· Confirmed Testnet execution Â· 127 automated tests passed Â· MIT**
+
+[**Pitch deck (PDF)**](docs/pitchdeck.pdf) · [Animated PowerPoint](docs/pitchdeck.pptx)
+
+[**Pitch deck (PDF)**](docs/pitchdeck.pdf) · [Animated PowerPoint](docs/pitchdeck.pptx)
 
 ## Judge summary
 
@@ -157,7 +161,7 @@ flowchart TD
     MS --> BL
     A --> C["Exact exposure + intent / expiry gate"]
     P --> C
-    C --> UI["Verdict • candidate • evidence"]
+    C --> UI["Verdict â€¢ candidate â€¢ evidence"]
     T["Separate Testnet XLM flow"] --> TW["Varial sign + recheck"]
     TW --> TV["DeFindex Testnet vault"]
     TV --> TR["Confirmed transaction receipt"]
@@ -189,8 +193,8 @@ Ledger compatibility, freshness, network, account and all material deposit param
 For each supported vault:
 
 ```text
-vault position value = owned shares × total managed funds / total shares
-pool exposure        = owned shares × invested funds / total shares
+vault position value = owned shares Ã— total managed funds / total shares
+pool exposure        = owned shares Ã— invested funds / total shares
 
 measured portfolio = available USDC + Beans position value + Meru position value
 
@@ -213,7 +217,7 @@ The original and projected portfolios are valued separately. Cash transferred in
 [account-decision.ts](lib/account-decision.ts) uses `bigint` and shared integer denominators rather than floating-point percentages. USDC has seven decimal places. Caps use basis points (8,000 = 80%). The verdict uses the exact inequality:
 
 ```text
-overLimit = poolExposureNumerator × 10,000 > capBps × portfolioNumerator
+overLimit = poolExposureNumerator Ã— 10,000 > capBps Ã— portfolioNumerator
 ```
 
 Display rounding does not determine eligibility. Boundary tests cover the exact cap and a single base unit beyond it.
@@ -293,8 +297,8 @@ The application source was committed as [2b622d0](https://github.com/abdraufdele
 
 | Check on public deployment | Original result | Independently checked smaller amount | Selection |
 | --- | --- | --- | --- |
-| Illustrative 1,000 USDC / 80% cap | 50% → ≈100%; over limit | 600 USDC → ≈80% | Passed |
-| Real public Meru holder 0.5 USDC / 92% cap | ≈88.18% → ≈95.13%; over limit | 0.2751056 USDC → ≈92% | Passed |
+| Illustrative 1,000 USDC / 80% cap | 50% â†’ â‰ˆ100%; over limit | 600 USDC â†’ â‰ˆ80% | Passed |
+| Real public Meru holder 0.5 USDC / 92% cap | â‰ˆ88.18% â†’ â‰ˆ95.13%; over limit | 0.2751056 USDC â†’ â‰ˆ92% | Passed |
 
 Homepage, developer page, replay and Testnet proof opened without a Netlify login. No Mainnet signature or transaction occurred. The browser's ledger IDs were not captured in that run. The separately recorded SDK and earlier browser ledger evidence below is not represented as the public run's ledger.
 
@@ -306,25 +310,25 @@ Example portfolio uses 1,000 USDC in Beans and 1,000 USDC cash; cap 80%.
 
 | Check on 23 December | Amount | Exposure | Verdict at check | Ledger |
 | --- | ---: | ---: | --- | --- |
-| 12:23:00 UTC | 1,000 USDC | 50% → ≈100% | Over cap | [66,147,432](https://stellar.expert/explorer/public/ledger/66147432) |
-| 12:23:06 UTC | 600 USDC | 50% → ≈80% | Within cap | [66,147,433](https://stellar.expert/explorer/public/ledger/66147433) |
+| 12:23:00 UTC | 1,000 USDC | 50% â†’ â‰ˆ100% | Over cap | [66,147,432](https://stellar.expert/explorer/public/ledger/66147432) |
+| 12:23:06 UTC | 600 USDC | 50% â†’ â‰ˆ80% | Within cap | [66,147,433](https://stellar.expert/explorer/public/ledger/66147433) |
 
 The second simulation was separate, not a scaled-down first result. The first live route proof on 22 December simulated 1,000 USDC, minted 9,157,204,931 base share units and supplied 1,000 USDC to Blend Fixed ([ledger 66,129,995](https://stellar.expert/explorer/public/ledger/66129995)).
 
 ### 9.3 Mainnet: actual account evidence
 
-On 23 December the first public account had 25,971.5940877 available USDC and zero Beans/Meru shares. The second public vault holder had 0.8500999 available USDC, zero Beans shares and 58,032,206 Meru base share units worth approximately 6.3373275 USDC (measured total ≈7.1874274 USDC).
+On 23 December the first public account had 25,971.5940877 available USDC and zero Beans/Meru shares. The second public vault holder had 0.8500999 available USDC, zero Beans shares and 58,032,206 Meru base share units worth approximately 6.3373275 USDC (measured total â‰ˆ7.1874274 USDC).
 
 | Case, UTC | Proposed / revised (USDC) | Cap | Projected exposure | Verdict at check | Simulation ledger |
 | --- | ---: | ---: | ---: | --- | --- |
-| A · 13:51:17 | 1,000 | 2% | ≈3.86% | Over | [66,148,491](https://stellar.expert/explorer/public/ledger/66148491) |
-| A · 13:51:22 | 519.4318817 | 2% | ≈2% | Within | [66,148,492](https://stellar.expert/explorer/public/ledger/66148492) |
-| B · 13:57:09 | 0.5 | 92% | ≈95.13% | Over | [66,148,562](https://stellar.expert/explorer/public/ledger/66148562) |
-| B · 13:57:12 | 0.2751057 | 92% | ≈92% | Within | [66,148,562](https://stellar.expert/explorer/public/ledger/66148562) |
+| A Â· 13:51:17 | 1,000 | 2% | â‰ˆ3.86% | Over | [66,148,491](https://stellar.expert/explorer/public/ledger/66148491) |
+| A Â· 13:51:22 | 519.4318817 | 2% | â‰ˆ2% | Within | [66,148,492](https://stellar.expert/explorer/public/ledger/66148492) |
+| B Â· 13:57:09 | 0.5 | 92% | â‰ˆ95.13% | Over | [66,148,562](https://stellar.expert/explorer/public/ledger/66148562) |
+| B Â· 13:57:12 | 0.2751057 | 92% | â‰ˆ92% | Within | [66,148,562](https://stellar.expert/explorer/public/ledger/66148562) |
 
 Case B's exact simulations minted 4,578,602 and 2,519,199 base share units respectively, and supplied the exact proposed amount in each check. [Recorded proof](https://pooltwice.netlify.app/replay/) and the [build plan](plan.md) include read ledgers, expiry and supported position details.
 
-On 24 December, the SDK independently repeated the sample 1,000 → 600 USDC checks at [66,164,499](https://stellar.expert/explorer/public/ledger/66164499) and [66,164,500](https://stellar.expert/explorer/public/ledger/66164500), and the real holder's 0.5 → 0.2751056 USDC check across [66,164,500](https://stellar.expert/explorer/public/ledger/66164500)–[66,164,501](https://stellar.expert/explorer/public/ledger/66164501).
+On 24 December, the SDK independently repeated the sample 1,000 â†’ 600 USDC checks at [66,164,499](https://stellar.expert/explorer/public/ledger/66164499) and [66,164,500](https://stellar.expert/explorer/public/ledger/66164500), and the real holder's 0.5 â†’ 0.2751056 USDC check across [66,164,500](https://stellar.expert/explorer/public/ledger/66164500)â€“[66,164,501](https://stellar.expert/explorer/public/ledger/66164501).
 
 **All of these Mainnet observations are expired historical unsigned simulations.** An explorer ledger shows the observed ledger context, not a transaction receipt for a simulation. No historical amount is eligible for a current decision.
 
@@ -334,9 +338,9 @@ A separate protected XLM flow demonstrates that the application-level decision c
 
 | Confirmed transaction | Test XLM | Ledger | Explorer receipt |
 | --- | ---: | ---: | --- |
-| Protected Varial browser deposit, charged fee 0.0029841 test XLM | 0.0401186 | 6,400,913 | [bd245e91…0985](https://stellar.expert/explorer/testnet/tx/bd245e91347d20f11bb2fa26ab0579e8f4ffcf8b77a6dcf48a80069202a30985) |
-| Earlier Varial browser demo | 0.06 | 6,331,490 | [39e356a0…054b](https://stellar.expert/explorer/testnet/tx/39e356a004771d5242ea9b70a79fc1832eef666582df272409425698093d054b) |
-| Earlier temporary SDK signer | 0.06 | 6,330,666 | [053b414c…f78da](https://stellar.expert/explorer/testnet/tx/053b414cfc4004bd846e215c9328ad9fa51434582f7c8e0f875bdde819af78da) |
+| Protected Varial browser deposit, charged fee 0.0029841 test XLM | 0.0401186 | 6,400,913 | [bd245e91â€¦0985](https://stellar.expert/explorer/testnet/tx/bd245e91347d20f11bb2fa26ab0579e8f4ffcf8b77a6dcf48a80069202a30985) |
+| Earlier Varial browser demo | 0.06 | 6,331,490 | [39e356a0â€¦054b](https://stellar.expert/explorer/testnet/tx/39e356a004771d5242ea9b70a79fc1832eef666582df272409425698093d054b) |
+| Earlier temporary SDK signer | 0.06 | 6,330,666 | [053b414câ€¦f78da](https://stellar.expert/explorer/testnet/tx/053b414cfc4004bd846e215c9328ad9fa51434582f7c8e0f875bdde819af78da) |
 
 The protected receipt was checked through Testnet RPC for success and the exact native XLM transfer to the vault. These are Testnet XLM deposits into one existing DeFindex vault, **not** execution of the Mainnet Beans/Meru USDC example.
 
@@ -346,12 +350,12 @@ All contracts below were already deployed by ecosystem protocols. PoolTwice does
 
 | Network | Contract | Explorer |
 | --- | --- | --- |
-| Mainnet | Circle USDC Stellar Asset Contract | [CCW67T…MI75](https://stellar.expert/explorer/public/contract/CCW67TSZV3SSS2HXMBQ5JFGCKJNXKZM7UQUWUZPUTHXSTZLEO7SJMI75) |
-| Mainnet | Beans USDC vault | [CBNKCU…B2S3](https://stellar.expert/explorer/public/contract/CBNKCU3HGFKHFOF7JTGXQCNKE3G3DXS5RDBQUKQMIIECYKXPIOUGB2S3) |
-| Mainnet | Meru USDC vault | [CCA2ZJ…F5HR](https://stellar.expert/explorer/public/contract/CCA2ZJP5BVRXYTQH4FAGHCAUMRYCXVC4CRYC2NXHWMR7TIVX36U7F5HR) |
-| Mainnet | Meru strategy observed in simulation | [CDB2WM…VSAP](https://stellar.expert/explorer/public/contract/CDB2WMKQQNVZMEBY7Q7GZ5C7E7IAFSNMZ7GGVD6WKTCEWK7XOIAVZSAP) |
-| Mainnet | Shared Blend Fixed lending pool | [CAJJZS…YBXBD](https://stellar.expert/explorer/public/contract/CAJJZSGMMM3PD7N33TAPHGBUGTB43OC73HVIK2L2G6BNGGGYOSSYBXBD) |
-| Testnet | DeFindex XLM vault | [CCLV4H…GSF6](https://stellar.expert/explorer/testnet/contract/CCLV4H7WTLJQ7ATLHBBQV2WW3OINF3FOY5XZ7VPHZO7NH3D2ZS4GFSF6) |
+| Mainnet | Circle USDC Stellar Asset Contract | [CCW67Tâ€¦MI75](https://stellar.expert/explorer/public/contract/CCW67TSZV3SSS2HXMBQ5JFGCKJNXKZM7UQUWUZPUTHXSTZLEO7SJMI75) |
+| Mainnet | Beans USDC vault | [CBNKCUâ€¦B2S3](https://stellar.expert/explorer/public/contract/CBNKCU3HGFKHFOF7JTGXQCNKE3G3DXS5RDBQUKQMIIECYKXPIOUGB2S3) |
+| Mainnet | Meru USDC vault | [CCA2ZJâ€¦F5HR](https://stellar.expert/explorer/public/contract/CCA2ZJP5BVRXYTQH4FAGHCAUMRYCXVC4CRYC2NXHWMR7TIVX36U7F5HR) |
+| Mainnet | Meru strategy observed in simulation | [CDB2WMâ€¦VSAP](https://stellar.expert/explorer/public/contract/CDB2WMKQQNVZMEBY7Q7GZ5C7E7IAFSNMZ7GGVD6WKTCEWK7XOIAVZSAP) |
+| Mainnet | Shared Blend Fixed lending pool | [CAJJZSâ€¦YBXBD](https://stellar.expert/explorer/public/contract/CAJJZSGMMM3PD7N33TAPHGBUGTB43OC73HVIK2L2G6BNGGGYOSSYBXBD) |
+| Testnet | DeFindex XLM vault | [CCLV4Hâ€¦GSF6](https://stellar.expert/explorer/testnet/contract/CCLV4H7WTLJQ7ATLHBBQV2WW3OINF3FOY5XZ7VPHZO7NH3D2ZS4GFSF6) |
 
 ## 10. Developer integration
 
